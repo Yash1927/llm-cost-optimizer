@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import { MemoryCounterStore } from "../../lib/guards/store";
+import { checkRateLimit, INTAKE_LIMITS, reserveSpend } from "../../lib/guards/limits";
+import { HARD_DAILY_CAP_USD, llmConfigFromEnv, type LlmConfig } from "../../lib/intake/llm";
+import { extractionSchema, toWorkload } from "../../lib/intake/schema";
+import { runIntake, type IntakeDeps } from "../../lib/intake/service";
+import { workloadSchema } from "../../lib/workload/schema";
+
+const CONFIG: LlmConfig = { baseUrl: "https://llm.test/v1", apiKey: "test", model: "test-model", priceInputPerM: 1, priceOutputPerM: 5, dailyCapUsd: 2 };
+const TEXT = "We run a support bot on GPT-4-class models, about 40k chats a month, and a nightly job that tags 200k tickets.";
+
+const GOOD_LINE = {
+  label: "Support bot",
+  modelId: "openai/gpt-6.3-astra",
+  task: "chat",
+  requestsPerMonth: 40000,
+  inputTokens: 3000,
+  outputTokens: null,
+  quality: null,
+  prefixShare: 0.7,
+  waitShare: 0,
+  inferred: ["modelId", "inputTokens", "prefixShare"],
+};
+
+/** A fake chat API that answers with `content` as the model's message. */
+function fakeFetch(content: string, init: { status?: number; delayMs?: number } = {}): typeof fetch {
+  return (async (_url: string, options?: RequestInit) => {
+    if (init.delayMs) {
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, init.delayMs);
+        options?.signal?.addEventListener("abort", () => {
+          clearTimeout(timer);
+          reject(Object.assign(new Error("aborted"), { name: "TimeoutError" }));
+        });
+      });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 1200, completion_tokens: 150 } }), {
+      status: init.status ?? 200,
+    });
+  }) as unknown as typeof fetch;
+}
+
+let counter = 0;
+const deps = (overrides: Partial<IntakeDeps> = {}): IntakeDeps => ({
+  config: CONFIG,
+  store: new MemoryCounterStore(),
+  ipSalt: "salt",
+  makeId: () => `line-${++counter}`,
+  ...overrides,
+});
+
+describe("LLM output validation", () => {
+  it("turns a valid answer into form lines, filling gaps with marked defaults", async () => {
+    const outcome = await runIntake(TEXT, "1.2.3.4", deps({ fetchImpl: fakeFetch(JSON.stringify({ lines: [GOOD_LINE] })) }));
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+
+    const [line] = outcome.result.lines;
+    expect(workloadSchema.safeParse(outcome.result.lines).success).toBe(true);
+    expect(line.requestsPerMonth).toBe(40000);
+    // outputTokens and quality were null, so defaults were used and marked as estimates.
+    expect(outcome.result.inferred[line.id]).toEqual(["modelId", "inputTokens", "outputTokens", "quality", "prefixShare"]);
+  });
+
+  it("rejects an answer that is not JSON and falls back to the form", async () => {
+    const outcome = await runIntake(TEXT, "1.2.3.4", deps({ fetchImpl: fakeFetch("Sure! Here are your workloads: ...") }));
+    expect(outcome).toMatchObject({ ok: false, code: "invalid_output", status: 422 });
+  });
+
+  it("rejects models we do not price, unknown tasks and impossible numbers", () => {
+    const bad = [
+      { ...GOOD_LINE, modelId: "openai/gpt-4o" },
+      { ...GOOD_LINE, task: "translation" },
+      { ...GOOD_LINE, prefixShare: 1.4 },
+      { ...GOOD_LINE, requestsPerMonth: -5 },
+    ];
+    for (const line of bad) expect(extractionSchema.safeParse({ lines: [line] }).success).toBe(false);
+    expect(extractionSchema.safeParse({ lines: [] }).success).toBe(false);
+  });
+
+  it("accepts numbers written as strings and rounds counts", () => {
+    const parsed = extractionSchema.parse({ lines: [{ ...GOOD_LINE, requestsPerMonth: "40000", inputTokens: 2999.6 }] });
+    expect(parsed.lines[0].requestsPerMonth).toBe(40000);
+    expect(parsed.lines[0].inputTokens).toBe(3000);
+    expect(toWorkload(parsed, () => "x").lines[0].inputTokens).toBe(3000);
+  });
+
+  it("reports a timeout instead of hanging", async () => {
+    const outcome = await runIntake(TEXT, "1.2.3.4", deps({ fetchImpl: fakeFetch("{}", { delayMs: 60_000 }), config: { ...CONFIG } }));
+    expect(outcome).toMatchObject({ ok: false, code: "timeout" });
+  }, 15_000);
+});
+
+describe("guards", () => {
+  it("works with the AI switched off", async () => {
+    expect(llmConfigFromEnv({})).toBeNull();
+    expect(await runIntake(TEXT, "1.2.3.4", deps({ config: null }))).toMatchObject({ ok: false, code: "ai_off" });
+  });
+
+  it("rejects descriptions that are too short or too long", async () => {
+    expect(await runIntake("hi", "1.2.3.4", deps())).toMatchObject({ code: "bad_input" });
+    expect(await runIntake("x".repeat(2001), "1.2.3.4", deps())).toMatchObject({ code: "bad_input" });
+  });
+
+  it("rate-limits one visitor after 5 calls in 10 minutes", async () => {
+    const store = new MemoryCounterStore(() => 0);
+    for (let i = 0; i < INTAKE_LIMITS.perTenMinutes; i++) expect((await checkRateLimit(store, "intake", "ip", INTAKE_LIMITS, 0)).allowed).toBe(true);
+    expect((await checkRateLimit(store, "intake", "ip", INTAKE_LIMITS, 0)).allowed).toBe(false);
+    expect((await checkRateLimit(store, "intake", "other-ip", INTAKE_LIMITS, 0)).allowed).toBe(true);
+  });
+
+  it("stops calling the model once the daily spend cap would be passed, and never allows more than $5", async () => {
+    const store = new MemoryCounterStore(() => 0);
+    expect(await reserveSpend(store, 1.5, 2, 0)).toBe(true);
+    expect(await reserveSpend(store, 1, 2, 0)).toBe(false);
+    expect(llmConfigFromEnv({ LLM_API_KEY: "k", LLM_MODEL: "m", LLM_DAILY_CAP_USD: "50" })?.dailyCapUsd).toBe(HARD_DAILY_CAP_USD);
+  });
+});
