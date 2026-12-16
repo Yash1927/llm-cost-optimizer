@@ -1,7 +1,12 @@
 // Builds PRICING_SOURCES.md and MODEL_TIERS.md from the catalog, so the docs can never disagree
 // with the numbers the engine uses. Run `npm run gen:docs` after changing the catalog;
-// tests/docs/docs.test.ts fails if a doc is out of date.
+// tests/docs/docs.test.ts fails if a doc is out of date. PROMPTS.md is generated the same way.
 
+import { INTAKE_LIMITS } from "../lib/guards/limits";
+import { MAX_DESCRIPTION_CHARS, MIN_DESCRIPTION_CHARS } from "../lib/intake/constants";
+import { HARD_DAILY_CAP_USD, LLM_MAX_OUTPUT_TOKENS, LLM_TIMEOUT_MS } from "../lib/intake/llm";
+import { PROMPT_VERSION, SYSTEM_PROMPT, userPrompt } from "../lib/intake/prompt";
+import { INTAKE_MESSAGES } from "../lib/intake/service";
 import { AA_INDEX, AA_SCORES, ARENA_SCORES, BENCHMARKS_CHECKED_ON, LMARENA } from "../lib/catalog/benchmarks";
 import { MODELS, PROVIDER_NAMES } from "../lib/catalog/models";
 import {
@@ -180,4 +185,59 @@ export function renderModelTiers(): string {
   );
 
   return out.join("\n") + "\n";
+}
+
+// ── PROMPTS.md ──
+
+export function renderPrompts(): string {
+  const failures = Object.entries(INTAKE_MESSAGES)
+    .map(([code, message]) => `| \`${code}\` | ${message} |`)
+    .join("\n");
+  return [
+    "# Prompts",
+    "",
+    "The only place this product uses an LLM is the plain-English intake: turning a description such as \"a support bot on GPT-4-class models, about 40k chats a month\" into workload lines for the form. Costs, recommendations and savings are deterministic code (`lib/engine`), never the LLM.",
+    "",
+    "This file is generated from `lib/intake/prompt.ts` and `lib/intake/service.ts` by `npm run gen:docs`, so it always matches the prompt in production.",
+    "",
+    `Prompt version: **${PROMPT_VERSION}**`,
+    "",
+    "## How it is called",
+    "",
+    "- Endpoint: `POST /api/intake` (server only; the API key never reaches the browser).",
+    "- Any OpenAI-compatible chat API, chosen with `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.",
+    `- \`temperature: 0\`, \`response_format: {"type": "json_object"}\`, at most ${LLM_MAX_OUTPUT_TOKENS} output tokens, ${LLM_TIMEOUT_MS / 1000} second timeout.`,
+    "",
+    "## System prompt",
+    "",
+    "```text",
+    SYSTEM_PROMPT,
+    "```",
+    "",
+    "## User message",
+    "",
+    "The visitor's text, trimmed and wrapped in tags so it reads as data:",
+    "",
+    "```text",
+    userPrompt("{description}"),
+    "```",
+    "",
+    "## What happens to the answer",
+    "",
+    "1. The reply must parse as JSON, then pass the Zod schema in `lib/intake/schema.ts`: only model ids from our catalog, only known task and quality ids, counts and shares inside their limits, 1 to 10 lines.",
+    "2. Anything the model left as `null` is filled with a default, and every estimated or defaulted field is marked **AI estimate** in the form.",
+    "3. The browser checks the server's answer again, then fills the cards. Nothing is calculated until the visitor reviews the cards and presses Show my savings.",
+    "4. If any step fails, the form stays as it was and the visitor sees one of the messages below.",
+    "",
+    "| Failure | What the visitor sees |",
+    "| --- | --- |",
+    failures,
+    "",
+    "## Guards",
+    "",
+    `- Input: ${MIN_DESCRIPTION_CHARS} to ${MAX_DESCRIPTION_CHARS.toLocaleString("en-US")} characters.`,
+    `- Rate limit per hashed IP: ${INTAKE_LIMITS.perTenMinutes} calls per 10 minutes and ${INTAKE_LIMITS.perDay} per day.`,
+    `- Daily spend cap: \`LLM_DAILY_CAP_USD\` (default $2), never more than $${HARD_DAILY_CAP_USD} whatever the setting. Before each call the worst-case cost (prompt plus input at 3 characters per token, plus ${LLM_MAX_OUTPUT_TOKENS} output tokens) is reserved against today's total; after the call the reservation is replaced with the real cost from the API's usage numbers. When the next call could pass the cap, the endpoint answers \`cap_reached\` and the visitor fills in the cards by hand. The rest of the site keeps working.`,
+    "",
+  ].join("\n");
 }
