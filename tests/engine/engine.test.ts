@@ -39,6 +39,23 @@ describe("model lever", () => {
   });
 });
 
+describe("model comparison", () => {
+  it("never lists a cheaper option than the one it recommends", () => {
+    const lines = [
+      makeLine({ modelId: "anthropic/claude-opus-5.5", inputTokens: 6_000, prefixShare: 0.8, waitShare: 0.5 }),
+      makeLine({ modelId: "openai/gpt-6.3-astra", task: "code", quality: "frontier", allowRouting: true }),
+      makeLine({ modelId: "google/gemini-4-carbon", task: "rag", quality: "cheapest", prefixShare: 0.9, inputTokens: 9_000 }),
+    ];
+    for (const line of lines) {
+      const result = analyzeLine(line, TODAY);
+      const recommended = result.options.find((o) => o.isRecommended);
+      expect(recommended?.modelId).toBe(result.chosenModelId);
+      expect(recommended?.monthlyCost).toBeCloseTo(result.steps.afterWait, 9);
+      for (const option of result.options) expect(option.monthlyCost).toBeGreaterThanOrEqual(result.steps.afterWait - 1e-9);
+    }
+  });
+});
+
 describe("caching lever", () => {
   it("does nothing when the repeated prefix is shorter than the provider's minimum", () => {
     // Gemini caches only prompts of 4,096+ tokens. A 2,000-token prefix cannot be cached.

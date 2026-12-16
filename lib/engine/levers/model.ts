@@ -1,4 +1,4 @@
-// Lever 1: move the whole line to the cheapest model that is good enough for the task.
+// Lever 1: move the whole line to a cheaper model that is good enough for the task.
 
 import { MODELS, getModel } from "../../catalog/models";
 import { ALLOWED_TIERS } from "../../catalog/tasks";
@@ -20,22 +20,14 @@ export function eligibleModels(line: WorkloadLine): ModelEntry[] {
 }
 
 /**
- * The cheapest eligible model for this line's mix of input and output tokens.
- * We never recommend a model that costs more than the current one: this is a savings tool,
- * so if nothing eligible is cheaper, the line stays where it is.
+ * Models we may move this line to: every model that meets its quality bar and costs no more than
+ * the current one before any other saving, plus the current model itself (staying put is always
+ * an option). The engine then recommends whichever ends up cheapest once routing, caching and
+ * waiting are applied, so the "cheaper model" step can never add cost.
  */
-export function pickModel(line: WorkloadLine, asOf: string): ModelEntry {
+export function modelCandidates(line: WorkloadLine, asOf: string): ModelEntry[] {
   const current = getModel(line.modelId);
   const costOf = (model: ModelEntry) => baseCost(line, line.requestsPerMonth, pricesOn(model, asOf));
-
-  let best = current;
-  let bestCost = costOf(current);
-  for (const model of eligibleModels(line)) {
-    const cost = costOf(model);
-    if (cost < bestCost) {
-      best = model;
-      bestCost = cost;
-    }
-  }
-  return best;
+  const limit = costOf(current);
+  return [current, ...eligibleModels(line).filter((m) => m.id !== current.id && costOf(m) <= limit)];
 }

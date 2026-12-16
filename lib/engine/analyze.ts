@@ -15,7 +15,7 @@ import {
 } from "./constants";
 import { baseCost } from "./levers/base";
 import { costWithCaching } from "./levers/caching";
-import { eligibleModels, pickModel } from "./levers/model";
+import { modelCandidates } from "./levers/model";
 import { pickRoutingTarget, splitTraffic } from "./levers/routing";
 import { costWithWaiting } from "./levers/wait";
 import { pricesOn } from "./prices";
@@ -58,23 +58,6 @@ function savingsFrom(steps: CostSteps): Record<Lever, number> {
   };
 }
 
-/** The three cheapest good-enough models for a line, each fully optimised, with the main trade-off. */
-function topOptions(line: WorkloadLine, asOf: string): ModelOption[] {
-  const current = getModel(line.modelId);
-  const candidates = new Map(eligibleModels(line).map((m) => [m.id, m]));
-  if (tierOf(current.id, line.task)) candidates.set(current.id, current);
-
-  return [...candidates.values()]
-    .map((model) => ({
-      modelId: model.id,
-      tier: tierOf(model.id, line.task)!,
-      monthlyCost: planFor(line, model, asOf).steps.afterWait,
-      tradeOff: tradeOffFor(model, current),
-    }))
-    .sort((a, b) => a.monthlyCost - b.monthlyCost)
-    .slice(0, 3);
-}
-
 function tradeOffFor(model: ModelEntry, current: ModelEntry): string {
   if (model.id === current.id) return "Your current model, with the cheaper settings applied.";
   const parts: string[] = [];
@@ -106,7 +89,7 @@ function reasonFor(line: WorkloadLine, result: Omit<LineResult, "reason" | "opti
     case "model": {
       const tier = TIER_LABELS[tierOf(chosen.id, line.task)!];
       const cheaper = percent(result.steps.current - result.steps.afterModel, result.steps.current);
-      return `${chosen.name} is rated ${tier} for ${TASK_LABELS[line.task].toLowerCase()} and costs ${cheaper}% less than ${current.name} for this traffic.`;
+      return `${chosen.name} is rated ${tier} for ${TASK_LABELS[line.task].toLowerCase()}. The switch alone cuts this workload's cost by ${cheaper}% compared with ${current.name}.`;
     }
     case "routing":
       return `About ${Math.round(ROUTING_EASY_SHARE * 100)}% of requests are simple enough for ${getModel(result.routedModelId!).name}, which costs far less per token.`;
@@ -121,19 +104,37 @@ function reasonFor(line: WorkloadLine, result: Omit<LineResult, "reason" | "opti
 
 export function analyzeLine(line: WorkloadLine, asOf: string): LineResult {
   const current = getModel(line.modelId);
-  const chosen = pickModel(line, asOf);
-  const { steps: planned, routedTo } = planFor(line, chosen, asOf);
+  const planned = modelCandidates(line, asOf).map((model) => ({ model, plan: planFor(line, model, asOf) }));
 
-  const steps: CostSteps = { current: baseCost(line, line.requestsPerMonth, pricesOn(current, asOf)), ...planned };
+  // The cheapest final bill wins. The current model comes first in the list, so on a tie we keep it:
+  // switching has a cost of its own that no price list shows.
+  const best = planned.reduce((a, b) => (b.plan.steps.afterWait < a.plan.steps.afterWait - 1e-9 ? b : a));
+  const { steps: planStepsOfBest, routedTo } = best.plan;
+
+  const steps: CostSteps = { current: baseCost(line, line.requestsPerMonth, pricesOn(current, asOf)), ...planStepsOfBest };
   const partial = {
     line,
-    chosenModelId: chosen.id,
+    chosenModelId: best.model.id,
     routedModelId: routedTo?.id,
     steps,
     savings: savingsFrom(steps),
     meterlineSaving: steps.afterWait - steps.withMeterline,
   };
-  return { ...partial, reason: reasonFor(line, partial), options: topOptions(line, asOf) };
+
+  // The comparison table comes from the same list, so it can never show a cheaper model than the one we recommend.
+  const options: ModelOption[] = [...planned]
+    .sort((a, b) => a.plan.steps.afterWait - b.plan.steps.afterWait)
+    .slice(0, 3)
+    .map(({ model, plan }) => ({
+      modelId: model.id,
+      tier: tierOf(model.id, line.task),
+      isCurrent: model.id === current.id,
+      isRecommended: model.id === best.model.id,
+      monthlyCost: plan.steps.afterWait,
+      tradeOff: tradeOffFor(model, current),
+    }));
+
+  return { ...partial, reason: reasonFor(line, partial), options };
 }
 
 function verdictFor(current: number, monthlySaving: number): Verdict {

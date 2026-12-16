@@ -46,7 +46,10 @@ export interface CostSteps {
 
 export interface ModelOption {
   modelId: string;
-  tier: QualityTier;
+  /** Null when the model is not rated for this task (only ever the user's current model). */
+  tier: QualityTier | null;
+  isCurrent: boolean;
+  isRecommended: boolean;
   /** Monthly cost on this model with routing, caching and waiting applied. */
   monthlyCost: number;
   tradeOff: string;
