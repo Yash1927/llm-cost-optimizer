@@ -4,13 +4,14 @@
 // "Fine-tune" with sensible defaults already filled in.
 
 import { useId } from "react";
-import { CardChoice, NumberField, SelectField, ShareSlider, SwitchField } from "@/components/ui/fields";
+import { CardChoice, EstimateBadge, NumberField, SelectField, ShareSlider, SwitchField } from "@/components/ui/fields";
 import { MODELS, PROVIDER_NAMES, getModel } from "@/lib/catalog/models";
 import type { TaskType } from "@/lib/catalog/tasks";
 import type { ProviderId } from "@/lib/catalog/types";
 import { ROUTING_EASY_SHARE } from "@/lib/engine/constants";
 import type { WorkloadLine } from "@/lib/engine/types";
 import { percent, pricePerMillion, short } from "@/lib/format";
+import type { InferableField } from "@/lib/intake/schema";
 import { withTask } from "@/lib/workload/defaults";
 import { LIMITS } from "@/lib/workload/schema";
 import { QUALITY_CHOICES, REQUEST_PRESETS, TASK_CHOICES } from "./copy";
@@ -23,9 +24,13 @@ interface WorkloadCardProps {
   canRemove: boolean;
   onChange: (line: WorkloadLine) => void;
   onRemove: () => void;
+  /** Fields the AI helper filled in that the person has not touched yet. */
+  estimated?: readonly InferableField[];
 }
 
-export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: WorkloadCardProps) {
+export function WorkloadCard({ line, index, canRemove, onChange, onRemove, estimated = [] }: WorkloadCardProps) {
+  const isEstimate = (field: InferableField) => estimated.includes(field);
+  const tuningEstimated = (["inputTokens", "outputTokens", "prefixShare", "waitShare"] as const).some(isEstimate);
   const nameId = useId();
   const set = <K extends keyof WorkloadLine>(key: K, value: WorkloadLine[K]) => onChange({ ...line, [key]: value });
   const fallbackName = `Workload ${index + 1}`;
@@ -63,7 +68,7 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: Wor
       </div>
 
       <div className="space-y-8 px-5 py-7 sm:px-7">
-        <SelectField title="Which model do you use now?" hint="Prices are per million tokens: what you send in / what comes back." value={line.modelId} onChange={(id) => set("modelId", id)}>
+        <SelectField estimated={isEstimate("modelId")} title="Which model do you use now?" hint="Prices are per million tokens: what you send in / what comes back." value={line.modelId} onChange={(id) => set("modelId", id)}>
           {PROVIDERS.map((p) => (
             <optgroup key={p} label={PROVIDER_NAMES[p]}>
               {MODELS.filter((m) => m.provider === p).map((m) => (
@@ -76,6 +81,7 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: Wor
         </SelectField>
 
         <CardChoice
+          estimated={isEstimate("task")}
           title="What does it do?"
           hint="This decides which models are good enough for the job."
           name={`task-${line.id}`}
@@ -85,6 +91,7 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: Wor
         />
 
         <NumberField
+          estimated={isEstimate("requestsPerMonth")}
           title="About how many requests a month?"
           hint="A rough number is fine. You can type 250k or 1.5m."
           value={line.requestsPerMonth}
@@ -95,12 +102,15 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: Wor
           suffix="requests / month"
         />
 
-        <CardChoice title="How good must the answers be?" name={`quality-${line.id}`} value={line.quality} options={QUALITY_CHOICES} onChange={(q) => set("quality", q)} />
+        <CardChoice estimated={isEstimate("quality")} title="How good must the answers be?" name={`quality-${line.id}`} value={line.quality} options={QUALITY_CHOICES} onChange={(q) => set("quality", q)} />
 
         <details className="group rounded-2xl border border-line bg-mist/60">
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 [&::-webkit-details-marker]:hidden">
             <span>
-              <span className="block text-[15px] font-semibold text-ink">Fine-tune (optional)</span>
+              <span className="block text-[15px] font-semibold text-ink">
+                Fine-tune (optional)
+                {tuningEstimated && <EstimateBadge />}
+              </span>
               <span className="mt-0.5 block font-mono text-[12px] text-faint">{tuning}</span>
             </span>
             <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full border border-line-strong bg-card text-[18px] leading-none text-ink transition group-open:rotate-45">
@@ -112,12 +122,12 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove }: Wor
               We filled these in with typical values for this kind of work. Change them if you know your real numbers. A token is about ¾ of a word.
             </p>
             <div className="grid gap-6 sm:grid-cols-2">
-              <NumberField title="Tokens sent per request" hint="Your prompt, system prompt included." value={line.inputTokens} min={1} max={LIMITS.inputTokens} onChange={(n) => set("inputTokens", n)} />
-              <NumberField title="Tokens returned per request" hint="The length of the answer." value={line.outputTokens} min={1} max={LIMITS.outputTokens} onChange={(n) => set("outputTokens", n)} />
+              <NumberField estimated={isEstimate("inputTokens")} title="Tokens sent per request" hint="Your prompt, system prompt included." value={line.inputTokens} min={1} max={LIMITS.inputTokens} onChange={(n) => set("inputTokens", n)} />
+              <NumberField estimated={isEstimate("outputTokens")} title="Tokens returned per request" hint="The length of the answer." value={line.outputTokens} min={1} max={LIMITS.outputTokens} onChange={(n) => set("outputTokens", n)} />
             </div>
             <div className="grid gap-6 sm:grid-cols-2">
-              <ShareSlider title="Same start on every prompt" hint="System prompt, instructions, examples. This part can be cached." value={line.prefixShare} onChange={(s) => set("prefixShare", s)} />
-              <ShareSlider title="Can wait up to 24 hours" hint="Nightly jobs and reports. These can run at batch prices." value={line.waitShare} onChange={(s) => set("waitShare", s)} />
+              <ShareSlider estimated={isEstimate("prefixShare")} title="Same start on every prompt" hint="System prompt, instructions, examples. This part can be cached." value={line.prefixShare} onChange={(s) => set("prefixShare", s)} />
+              <ShareSlider estimated={isEstimate("waitShare")} title="Can wait up to 24 hours" hint="Nightly jobs and reports. These can run at batch prices." value={line.waitShare} onChange={(s) => set("waitShare", s)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <SwitchField

@@ -5,12 +5,14 @@
 // with the form once shown.
 
 import { useMemo, useRef, useState } from "react";
+import { IntakeBox } from "@/components/intake/IntakeBox";
 import { Results } from "@/components/results/Results";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { button } from "@/components/ui/styles";
 import { analyzeWorkload } from "@/lib/engine/analyze";
 import type { WorkloadLine } from "@/lib/engine/types";
 import { usd } from "@/lib/format";
+import type { InferableField, IntakeResult } from "@/lib/intake/schema";
 import { newLine } from "@/lib/workload/defaults";
 import { LIMITS } from "@/lib/workload/schema";
 import { setWorkload, useWorkload } from "@/lib/workload/store";
@@ -23,9 +25,23 @@ export function Estimator() {
   // The day prices are looked up for. Set when results are asked for, never during render.
   const [asOf, setAsOf] = useState<string | null>(null);
   const resultsRef = useRef<HTMLDivElement>(null);
+  // Fields the AI helper filled in, per line, until the person edits them.
+  const [estimates, setEstimates] = useState<Record<string, InferableField[]>>({});
   const result = useMemo(() => (asOf ? analyzeWorkload(lines, asOf) : null), [lines, asOf]);
 
-  const update = (next: WorkloadLine) => setWorkload(lines.map((line) => (line.id === next.id ? next : line)));
+  const update = (next: WorkloadLine) => {
+    const previous = lines.find((line) => line.id === next.id);
+    const edited = previous ? (Object.keys(next) as (keyof WorkloadLine)[]).filter((key) => previous[key] !== next[key]) : [];
+    setEstimates((current) => (current[next.id] ? { ...current, [next.id]: current[next.id].filter((field) => !edited.includes(field)) } : current));
+    setWorkload(lines.map((line) => (line.id === next.id ? next : line)));
+  };
+
+  /** The AI helper filled in new cards: show them for review, and hide any old results until the person asks again. */
+  const applyExtracted = (extracted: IntakeResult) => {
+    setWorkload(extracted.lines);
+    setEstimates(extracted.inferred);
+    setAsOf(null);
+  };
   const remove = (id: string) => setWorkload(lines.filter((line) => line.id !== id));
   const add = () => setWorkload([...lines, newLine(crypto.randomUUID())]);
   const startBlank = () => setWorkload([newLine(crypto.randomUUID())]);
@@ -47,6 +63,15 @@ export function Estimator() {
             text="Add a card for each job, like a support bot or nightly summaries. Rough numbers are fine."
           />
 
+
+          <IntakeBox onExtracted={applyExtracted} />
+
+          <div className="mt-10 flex items-center gap-4 text-[14px] text-faint" aria-hidden>
+            <span className="h-px flex-1 bg-line-strong" />
+            or fill in the cards yourself
+            <span className="h-px flex-1 bg-line-strong" />
+          </div>
+
           {isExample(lines) && (
             <div className="mt-8 flex flex-col gap-3 rounded-2xl border border-lime-deep/20 bg-lime-soft px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-[15px] text-ink">
@@ -67,7 +92,15 @@ export function Estimator() {
           >
             <div className="space-y-5">
               {lines.map((line, i) => (
-                <WorkloadCard key={line.id} line={line} index={i} canRemove={lines.length > 1} onChange={update} onRemove={() => remove(line.id)} />
+                <WorkloadCard
+                  key={line.id}
+                  line={line}
+                  index={i}
+                  canRemove={lines.length > 1}
+                  onChange={update}
+                  onRemove={() => remove(line.id)}
+                  estimated={estimates[line.id]}
+                />
               ))}
             </div>
 

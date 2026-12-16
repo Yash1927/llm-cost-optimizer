@@ -17,19 +17,30 @@ interface QuestionTitleProps {
   title: string;
   hint?: string;
   as?: "label" | "legend";
+  /** The value was filled in by the AI helper and not confirmed yet. */
+  estimated?: boolean;
 }
 
-function QuestionTitle({ htmlFor, title, hint, as = "label" }: QuestionTitleProps) {
+/** Marks a value the AI helper guessed, so people know to check it. */
+export function EstimateBadge() {
+  return <span className="ml-2 inline-block rounded-full bg-lime-soft px-2 py-0.5 align-[2px] text-[11px] font-semibold text-lime-deep ring-1 ring-lime-deep/20">AI estimate</span>;
+}
+
+function QuestionTitle({ htmlFor, title, hint, as = "label", estimated }: QuestionTitleProps) {
   const Tag = as;
   return (
     <Tag htmlFor={as === "label" ? htmlFor : undefined} className="mb-3 block">
-      <span className={titleClass}>{title}</span>
+      <span className={titleClass}>
+        {title}
+        {estimated && <EstimateBadge />}
+      </span>
       {hint && <span className={hintClass}>{hint}</span>}
     </Tag>
   );
 }
 
 interface SelectFieldProps {
+  estimated?: boolean;
   title: string;
   hint?: string;
   value: string;
@@ -37,11 +48,11 @@ interface SelectFieldProps {
   children: ReactNode;
 }
 
-export function SelectField({ title, hint, value, onChange, children }: SelectFieldProps) {
+export function SelectField({ title, hint, value, onChange, children, estimated }: SelectFieldProps) {
   const id = useId();
   return (
     <div>
-      <QuestionTitle htmlFor={id} title={title} hint={hint} />
+      <QuestionTitle htmlFor={id} title={title} hint={hint} estimated={estimated} />
       <select id={id} value={value} onChange={(event) => onChange(event.target.value)} className={`${control} cursor-pointer`}>
         {children}
       </select>
@@ -50,6 +61,7 @@ export function SelectField({ title, hint, value, onChange, children }: SelectFi
 }
 
 interface NumberFieldProps {
+  estimated?: boolean;
   title: string;
   hint?: string;
   value: number;
@@ -65,7 +77,7 @@ interface NumberFieldProps {
  * Accepts "250k", "1.5m" or "1,000,000". Only valid numbers reach the workload; leaving the box
  * puts back the last valid one.
  */
-export function NumberField({ title, hint, value, min, max, onChange, presets, suffix }: NumberFieldProps) {
+export function NumberField({ title, hint, value, min, max, onChange, presets, suffix, estimated }: NumberFieldProps) {
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   const parsed = draft === null ? value : parseAmount(draft);
@@ -73,7 +85,7 @@ export function NumberField({ title, hint, value, min, max, onChange, presets, s
 
   return (
     <div>
-      <QuestionTitle htmlFor={id} title={title} hint={hint} />
+      <QuestionTitle htmlFor={id} title={title} hint={hint} estimated={estimated} />
       <div className="relative">
         <input
           id={id}
@@ -121,6 +133,7 @@ export function NumberField({ title, hint, value, min, max, onChange, presets, s
 }
 
 interface CardChoiceProps<T extends string> {
+  estimated?: boolean;
   title: string;
   hint?: string;
   name: string;
@@ -131,10 +144,10 @@ interface CardChoiceProps<T extends string> {
 }
 
 /** A set of selectable cards built on real radio buttons (arrow keys move between them). */
-export function CardChoice<T extends string>({ title, hint, name, value, options, onChange, columns = 3 }: CardChoiceProps<T>) {
+export function CardChoice<T extends string>({ title, hint, name, value, options, onChange, columns = 3, estimated }: CardChoiceProps<T>) {
   return (
     <fieldset>
-      <QuestionTitle as="legend" title={title} hint={hint} />
+      <QuestionTitle as="legend" title={title} hint={hint} estimated={estimated} />
       <div className={`grid gap-2.5 ${columns === 3 ? "sm:grid-cols-3" : "grid-cols-1 sm:grid-cols-2"}`}>
         {options.map((option) => (
           <label
@@ -158,18 +171,19 @@ export function CardChoice<T extends string>({ title, hint, name, value, options
 }
 
 interface ShareSliderProps {
+  estimated?: boolean;
   title: string;
   hint: string;
   value: number;
   onChange: (value: number) => void;
 }
 
-export function ShareSlider({ title, hint, value, onChange }: ShareSliderProps) {
+export function ShareSlider({ title, hint, value, onChange, estimated }: ShareSliderProps) {
   const id = useId();
   return (
     <div>
       <div className="flex items-start justify-between gap-4">
-        <QuestionTitle htmlFor={id} title={title} hint={hint} />
+        <QuestionTitle htmlFor={id} title={title} hint={hint} estimated={estimated} />
         <output htmlFor={id} className="rounded-lg bg-night px-2.5 py-1 font-mono text-[13px] font-medium tabular-nums text-lime">
           {percent(value)}
         </output>
