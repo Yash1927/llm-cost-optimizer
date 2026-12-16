@@ -1,27 +1,43 @@
 @import "tailwindcss";
 
 /*
- * One calm palette: warm neutrals for the page, ink for text, and a single green for money saved.
- * Chart colours follow the same roles (gray = today's bill, green = savings, ink = the new bill).
- * Text only ever uses ink, muted, faint or save-strong, which all pass WCAG AA on white.
+ * Design system
+ * Two surfaces: "night" (near-black, for the hero and the results) and "mist" (light, for the form
+ * and the FAQ), with one electric lime for money saved and the main actions.
+ * Headings: Archivo, condensed. Text: Instrument Sans. Numbers: IBM Plex Mono.
+ * Text colours pass WCAG AA on their own surface: snow/ash/ash-dim on night, ink/muted/faint on mist
+ * and white. Lime is only used as text on night, never on light backgrounds (there it is lime-deep).
  */
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
 
-  --color-page: #fafaf9;
-  --color-surface: #ffffff;
-  --color-ink: #1c1917;
-  --color-muted: #57534e;
-  --color-faint: #6b6560;
-  --color-line: #e7e5e4;
-  --color-line-strong: #d6d3d1;
+  /* Dark surfaces */
+  --color-night: #0b0c0a;
+  --color-night-2: #141613;
+  --color-night-3: #1c1f1b;
+  --color-night-line: #2a2e28;
+  --color-snow: #f3f5ef;
+  --color-ash: #b3b9ae;
+  --color-ash-dim: #868d82;
 
-  --color-save: #059669;
-  --color-save-strong: #047857;
-  --color-save-soft: #ecfdf5;
-  --color-today: #a8a29e;
-  --color-danger: #b91c1c;
+  /* Light surfaces */
+  --color-mist: #f4f5f0;
+  --color-card: #ffffff;
+  --color-line: #e1e4da;
+  --color-line-strong: #c8ccbf;
+  --color-ink: #0d0f0c;
+  --color-muted: #50574d;
+  --color-faint: #646b60;
+
+  /* Accent */
+  --color-lime: #c6f432;
+  --color-lime-soft: #eefbc8;
+  --color-lime-deep: #456f0b;
+  --color-lime-bar: #8fd11f;
+  --color-today: #5b6258;
+  --color-danger: #c2261c;
 }
 
 :root {
@@ -29,47 +45,87 @@
 }
 
 body {
-  background: var(--color-page);
+  background: var(--color-mist);
   color: var(--color-ink);
-  font-family: var(--font-sans), system-ui, sans-serif;
+  font-family: var(--font-sans);
 }
 
-/* Results slide up gently when they appear. */
+::selection {
+  background: var(--color-lime);
+  color: var(--color-night);
+}
+
+/* Small monospace capitals for labels. Colour comes from the surface it sits on. */
+@utility eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* The dotted line between a label and its amount on a receipt. */
+.leader {
+  flex: 1;
+  min-width: 1.5rem;
+  margin-inline: 0.5rem;
+  border-bottom: 1px dotted color-mix(in srgb, currentColor 40%, transparent);
+  transform: translateY(-0.3em);
+}
+
+/* The optional Meterline step is hatched so it never reads as a change the team makes itself. */
+.hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--color-lime) 0 3px,
+    color-mix(in srgb, var(--color-lime) 25%, transparent) 3px 6px
+  );
+}
+
+/* A soft lime glow behind key cards on dark surfaces. */
+.glow {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-lime) 35%, transparent),
+    0 20px 60px -20px color-mix(in srgb, var(--color-lime) 35%, transparent);
+}
+
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px);
+    transform: translateY(14px);
   }
 }
 
-/* Chart bars grow from their starting edge. */
 @keyframes grow-x {
   from {
     transform: scaleX(0);
   }
 }
 
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 .animate-rise {
-  animation: rise 500ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: rise 600ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 90ms);
 }
 
 .animate-grow {
-  animation: grow-x 700ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-  animation-delay: calc(var(--i, 0) * 90ms + 150ms);
+  animation: grow-x 800ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms + 200ms);
 }
 
-/* The optional Meterline step is hatched so it never reads as a saving the team makes on its own. */
-.hatch {
-  background-image: repeating-linear-gradient(
-    135deg,
-    var(--color-save) 0 3px,
-    color-mix(in srgb, var(--color-save) 35%, white) 3px 6px
-  );
+.animate-pulse-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-rise,
-  .animate-grow {
+  .animate-grow,
+  .animate-pulse-dot {
     animation: none;
   }
 }

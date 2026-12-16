@@ -11,6 +11,13 @@ export function usd(amount: number): string {
   return Math.abs(rounded) >= 100 ? wholeDollars.format(rounded) : cents.format(rounded);
 }
 
+const twoDecimals = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Receipt style, always with cents: $12,400.00. */
+export function receipt(amount: number): string {
+  return `$${twoDecimals.format(Math.abs(amount) < 0.005 ? 0 : amount)}`;
+}
+
 /** Model prices per 1M tokens keep every digit the provider publishes: $0.125, $4. */
 export function pricePerMillion(amount: number): string {
   return `$${amount}`;
