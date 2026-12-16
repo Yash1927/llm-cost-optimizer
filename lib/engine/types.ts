@@ -1,0 +1,78 @@
+import type { QualityRequirement, QualityTier, TaskType } from "../catalog/tasks";
+
+/** One job a team runs on an LLM, e.g. "support chat on GPT-6.3 Astra". */
+export interface WorkloadLine {
+  id: string;
+  /** Optional name the user gives the line, e.g. "Support bot". */
+  label?: string;
+  modelId: string;
+  requestsPerMonth: number;
+  /** Average tokens sent per request. */
+  inputTokens: number;
+  /** Average tokens returned per request. */
+  outputTokens: number;
+  task: TaskType;
+  quality: QualityRequirement;
+  /** Share of input tokens that repeat on every request (system prompt, shared context), 0 to 1. */
+  prefixShare: number;
+  /** Share of requests that can wait up to 24 hours, 0 to 1. */
+  waitShare: number;
+  /** Only suggest models from the provider the line uses today. */
+  keepProvider: boolean;
+  /** Allow sending easy requests to a small model. */
+  allowRouting: boolean;
+}
+
+/** The four savings moves a team can make themselves, in the order the engine applies them. */
+export const LEVERS = ["model", "routing", "caching", "wait"] as const;
+export type Lever = (typeof LEVERS)[number];
+
+/** A slice of a line's traffic that runs on one model. Routing splits a line into two slices. */
+export interface Slice {
+  modelId: string;
+  requests: number;
+}
+
+/** Monthly cost after each step. Each step only sees what the step before it left. */
+export interface CostSteps {
+  current: number;
+  afterModel: number;
+  afterRouting: number;
+  afterCaching: number;
+  afterWait: number;
+  /** afterWait with Meterline's committed discount on top. */
+  withMeterline: number;
+}
+
+export interface ModelOption {
+  modelId: string;
+  tier: QualityTier;
+  /** Monthly cost on this model with routing, caching and waiting applied. */
+  monthlyCost: number;
+  tradeOff: string;
+}
+
+export interface LineResult {
+  line: WorkloadLine;
+  chosenModelId: string;
+  /** Present when routing applies: the small model that takes the easy requests. */
+  routedModelId?: string;
+  steps: CostSteps;
+  savings: Record<Lever, number>;
+  meterlineSaving: number;
+  reason: string;
+  options: ModelOption[];
+}
+
+export type Verdict = "high" | "normal" | "low";
+
+export interface WorkloadResult {
+  lines: LineResult[];
+  totals: CostSteps;
+  savings: Record<Lever, number>;
+  monthlySaving: number;
+  annualSaving: number;
+  meterlineSaving: number;
+  verdict: Verdict;
+  pricesAsOf: string;
+}
