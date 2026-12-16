@@ -10,7 +10,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "gen:pricing": "node --experimental-strip-types scripts/gen-pricing-doc.ts"
+    "gen:docs": "vitest run tests/docs --update"
   },
   "dependencies": {
     "next": "16.5.2",

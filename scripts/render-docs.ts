@@ -1,0 +1,183 @@
+// Builds PRICING_SOURCES.md and MODEL_TIERS.md from the catalog, so the docs can never disagree
+// with the numbers the engine uses. Run `npm run gen:docs` after changing the catalog;
+// tests/docs/docs.test.ts fails if a doc is out of date.
+
+import { AA_INDEX, AA_SCORES, ARENA_SCORES, BENCHMARKS_CHECKED_ON, LMARENA } from "../lib/catalog/benchmarks";
+import { MODELS, PROVIDER_NAMES } from "../lib/catalog/models";
+import {
+  ALLOWED_TIERS,
+  QUALITY_REQUIREMENTS,
+  REQUIREMENT_LABELS,
+  TASK_LABELS,
+  TASK_TYPES,
+  TIER_LABELS,
+  type TaskType,
+} from "../lib/catalog/tasks";
+import { CUTOFFS, JUDGEMENTS, tierOf } from "../lib/catalog/tiers";
+import type { ModelEntry, ProviderId, Source } from "../lib/catalog/types";
+
+/** $8, $0.40, $0.125: money with at least two decimals once there is a fraction. */
+function usd(amount: number): string {
+  const decimals = String(amount).split(".")[1]?.length ?? 0;
+  return `$${decimals === 1 ? amount.toFixed(2) : String(amount)}`;
+}
+
+const cite = (source: Source) => `${source.url} — checked ${source.checkedOn}`;
+const percentOff = (discount: number) => `${Math.round(discount * 100)}% off`;
+const unique = <T>(items: T[]) => [...new Set(items)];
+
+function byProvider(): [ProviderId, ModelEntry[]][] {
+  const providers = unique(MODELS.map((m) => m.provider));
+  return providers.map((p) => [p, MODELS.filter((m) => m.provider === p)]);
+}
+
+function waitLine(model: ModelEntry): string | null {
+  const wait = model.wait;
+  if (!wait || !model.sources.wait) return null;
+  const stacking = wait.stacksWithCache
+    ? "cache discounts also apply"
+    : "we apply only the larger of the batch and cache discounts";
+  if (wait.kind === "off-peak") {
+    const peakHours = Math.round((model.peak?.peakShareOfWeek ?? 0) * 168);
+    return `- Off-peak hours: ${percentOff(wait.discount)} input and output outside the ${peakHours} peak hours a week; ${stacking} — ${cite(model.sources.wait)}`;
+  }
+  return `- Batch API: ${percentOff(wait.discount)} input and output for requests that can wait up to 24 hours; ${stacking} — ${cite(model.sources.wait)}`;
+}
+
+function scheduleLines(model: ModelEntry): string[] {
+  return (model.schedule ?? []).map((change) => {
+    const parts: string[] = [];
+    if (change.prices?.input !== undefined && change.prices.output !== undefined) {
+      parts.push(`input ${usd(change.prices.input)} / output ${usd(change.prices.output)}`);
+    }
+    if (change.cache?.write !== undefined) {
+      const read = change.cache.read !== undefined ? ` / read ${usd(change.cache.read)}` : "";
+      parts.push(`cache write ${usd(change.cache.write)}${read}`);
+    }
+    return `- Announced change, ${model.name} from ${change.effectiveFrom}: ${parts.join("; ")} per 1M tokens — ${cite(model.sources.prices)}`;
+  });
+}
+
+/** Notes every model of the provider shares are listed once; the rest name the models they apply to. */
+function providerNotes(models: ModelEntry[]): string[] {
+  const allNotes = unique(models.flatMap((m) => [...(m.notes ?? []), ...(m.schedule ?? []).map((c) => c.note)]));
+  return allNotes.map((note) => {
+    const owners = models.filter((m) => m.notes?.includes(note) || m.schedule?.some((c) => c.note === note));
+    return owners.length === models.length ? `- ${note}` : `- ${owners.map((m) => m.name).join(", ")}: ${note}`;
+  });
+}
+
+export function renderPricingSources(): string {
+  const out: string[] = [
+    "# Pricing sources",
+    "",
+    "Every price the cost engine uses, with the official page it came from and the day it was checked.",
+    "Prices are US dollars per 1 million tokens, standard tier, for prompts up to 100,000 tokens.",
+    "",
+    "This file is generated from `lib/catalog/models.ts` by `npm run gen:docs`. Please do not edit it by hand: a test fails when the two disagree.",
+  ];
+
+  for (const [provider, models] of byProvider()) {
+    out.push("", `## ${PROVIDER_NAMES[provider]}`);
+    for (const model of models) {
+      out.push(`- ${model.name} (\`${model.apiModel}\`): input ${usd(model.prices.input)} / output ${usd(model.prices.output)} per 1M tokens — ${cite(model.sources.prices)}`);
+      if (model.cache) {
+        const source = model.sources.cache ?? model.sources.prices;
+        out.push(`- Prompt caching for ${model.name}: write ${usd(model.cache.write)} / read ${usd(model.cache.read)} per 1M tokens — ${cite(source)}`);
+      }
+    }
+    out.push(...unique(models.map(waitLine).filter((line): line is string => line !== null)));
+    out.push(...models.flatMap(scheduleLines));
+    out.push("", "Notes:", ...providerNotes(models));
+  }
+
+  return out.join("\n") + "\n";
+}
+
+// ── MODEL_TIERS.md ──
+
+const tierCell = (modelId: string, task: TaskType) => {
+  const tier = tierOf(modelId, task);
+  return tier ? TIER_LABELS[tier] : "–";
+};
+
+function cutoffRows(): string[] {
+  const groups = new Map<string, TaskType[]>();
+  for (const task of TASK_TYPES) {
+    const c = CUTOFFS[task];
+    const key = `${c.frontier}+ | ${c.strong}+ | ${c.basic}+`;
+    groups.set(key, [...(groups.get(key) ?? []), task]);
+  }
+  return [...groups].map(([key, tasks]) => `| ${tasks.map((t) => TASK_LABELS[t]).join(", ")} | ${key} |`);
+}
+
+function placementSource(model: ModelEntry): string {
+  const judged = JUDGEMENTS[model.id];
+  if (judged) return `- ${model.name}: judgement call (see above) — ${judged.sourceUrl} — checked ${BENCHMARKS_CHECKED_ON}`;
+  const scored = AA_SCORES[model.id];
+  if (!scored) return `- ${model.name}: no public benchmark score found, so it is not rated for any task`;
+  const arena = ARENA_SCORES[model.id];
+  const crossCheck = arena ? `; LMArena ${arena.score} (${arena.variant})` : "";
+  return `- ${model.name}: Intelligence Index ${scored.score} (${scored.variant})${crossCheck} — ${AA_INDEX.url} — checked ${BENCHMARKS_CHECKED_ON}`;
+}
+
+export function renderModelTiers(): string {
+  const out: string[] = [
+    "# Model tiers",
+    "",
+    "Which models are good enough for which kind of work. The engine only suggests a model for a workload line when the model's tier for that task meets the line's quality requirement.",
+    "",
+    "| Quality requirement | Tiers it accepts |",
+    "| --- | --- |",
+    ...QUALITY_REQUIREMENTS.map((q) => `| ${REQUIREMENT_LABELS[q]} | ${ALLOWED_TIERS[q].map((t) => TIER_LABELS[t]).join(", ")} |`),
+    "",
+    "This file is generated from `lib/catalog/tiers.ts` and `lib/catalog/benchmarks.ts` by `npm run gen:docs`.",
+    "",
+    "## How a tier is decided",
+    "",
+    `The main source is the [${AA_INDEX.name}](${AA_INDEX.url}) ([method](${AA_INDEX.method})), checked ${BENCHMARKS_CHECKED_ON}. ${AA_INDEX.about}`,
+    "",
+    "A model's score maps to a tier with fixed cut-offs. Coding and agentic work break first on weaker models, so they need higher scores:",
+    "",
+    "| Task types | Frontier | Strong | Basic |",
+    "| --- | --- | --- | --- |",
+    ...cutoffRows(),
+    "",
+    "A score below Basic, or no score at all, means \"not rated\" (shown as –). The engine never suggests a model for a task it is not rated for. People can still pick it as the model they use today.",
+    "",
+    "## Tiers by model",
+    "",
+    `| Model | Provider | Index score | ${TASK_TYPES.map((t) => TASK_LABELS[t]).join(" | ")} |`,
+    `| --- | --- | --- | ${TASK_TYPES.map(() => "---").join(" | ")} |`,
+    ...MODELS.map((m) => {
+      const score = AA_SCORES[m.id]?.score ?? (JUDGEMENTS[m.id] ? "judgement" : "not scored");
+      return `| ${m.name} | ${PROVIDER_NAMES[m.provider]} | ${score} | ${TASK_TYPES.map((t) => tierCell(m.id, t)).join(" | ")} |`;
+    }),
+    "",
+    "## Judgement calls",
+    "",
+    "These models have no Intelligence Index score but are too useful to leave out. Each one is placed by hand, with the reason written down.",
+  ];
+
+  for (const [modelId, judgement] of Object.entries(JUDGEMENTS)) {
+    const model = MODELS.find((m) => m.id === modelId);
+    out.push("", `### ${model?.name ?? modelId}`, "", judgement.reason, "", `Source: ${judgement.sourceUrl}, checked ${BENCHMARKS_CHECKED_ON}.`);
+  }
+
+  out.push(
+    "",
+    "## Source for every placement",
+    "",
+    `Cross-checks use the [${LMARENA.name}](${LMARENA.url}): ${LMARENA.about}`,
+    "",
+    ...MODELS.map(placementSource),
+    "",
+    "## Known limits",
+    "",
+    "- One overall score is a blunt tool. Task-specific boards (SWE-bench, BFCL, Aider) did not list these models when we checked, so the Index is the most complete public ranking we found.",
+    "- Scores are for each model's best reasoning setting (Max or High). Those settings write more output tokens, so a cheap model can cost more than its price suggests. The engine uses the output tokens you enter.",
+    "- Tiers are a starting point. Before switching a production workload, run your own evals on a sample of real traffic.",
+  );
+
+  return out.join("\n") + "\n";
+}

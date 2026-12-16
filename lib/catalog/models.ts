@@ -15,7 +15,7 @@ const OPENAI = {
 };
 const OPENAI_NOTES = [
   "Cache rules are those the caching guide gives for \"GPT-5.6 and later\": 1,024-token minimum, writes at 1.25x input for the default 30-minute lifetime.",
-  "The Batch table lists a cached-input price for this model, so cache discounts also apply to batch requests.",
+  "The Batch table lists cached-input prices for these models, so cache discounts also apply to batch requests.",
 ];
 
 const ANTHROPIC = {
@@ -216,14 +216,14 @@ export const MODELS: readonly ModelEntry[] = [
 
   // ── Groq (open-weight models) ── (only two text models have a public price)
   {
-    id: "groq/gpt-oss-120b", provider: "groq", name: "gpt-oss-120b (Groq)", apiModel: "openai/gpt-oss-120b", lineup: "flagship",
+    id: "groq/gpt-oss-120b", provider: "groq", name: "gpt-oss-120b", apiModel: "openai/gpt-oss-120b", lineup: "flagship",
     prices: { input: 0.33, output: 0.71 },
     cache: { read: 0.165, write: 0.33, minTokens: 1024, ttlMinutes: 120 },
     wait: { kind: "batch", discount: 0.5, stacksWithCache: false },
     sources: GROQ, notes: GROQ_NOTES,
   },
   {
-    id: "groq/gpt-oss-20b", provider: "groq", name: "gpt-oss-20b (Groq)", apiModel: "openai/gpt-oss-20b", lineup: "small",
+    id: "groq/gpt-oss-20b", provider: "groq", name: "gpt-oss-20b", apiModel: "openai/gpt-oss-20b", lineup: "small",
     prices: { input: 0.17, output: 0.36 },
     cache: { read: 0.085, write: 0.17, minTokens: 1024, ttlMinutes: 120 },
     wait: { kind: "batch", discount: 0.5, stacksWithCache: false },
