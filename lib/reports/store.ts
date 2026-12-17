@@ -43,9 +43,3 @@ export async function findReport(sql: Sql, id: string): Promise<SavedReport | nu
   if (!lines.success) return null;
   return { id: row.id as string, lines: lines.data, pricesAsOf: row.prices_as_of as string, createdAt: new Date(row.created_at as string).toISOString() };
 }
-
-export async function reportExists(sql: Sql, id: string): Promise<boolean> {
-  if (!REPORT_ID_PATTERN.test(id)) return false;
-  const rows = await sql`select 1 from reports where id = ${id}`;
-  return rows.length > 0;
-}

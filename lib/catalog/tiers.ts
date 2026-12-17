@@ -4,7 +4,7 @@
 // those are placed by judgement, and each judgement carries its own source and reason.
 // MODEL_TIERS.md is generated from this file.
 
-import { AA_INDEX, AA_SCORES, LMARENA } from "./benchmarks";
+import { AA_SCORES, LMARENA } from "./benchmarks";
 import type { QualityTier, TaskType } from "./tasks";
 
 interface Cutoffs {
@@ -67,13 +67,4 @@ export function tierOf(modelId: string, task: TaskType): QualityTier | null {
   const scored = AA_SCORES[modelId];
   if (!scored) return null;
   return tierFromScore(scored.score, CUTOFFS[task]);
-}
-
-/** One line explaining where a model's tier for a task comes from. */
-export function tierEvidence(modelId: string, task: TaskType): string {
-  const judged = JUDGEMENTS[modelId];
-  if (judged) return judged.reason;
-  const scored = AA_SCORES[modelId];
-  if (!scored) return "No public benchmark found, so we do not recommend it.";
-  return `${AA_INDEX.name}: ${scored.score} (${scored.variant}). Cut-offs for ${task}: Frontier ${CUTOFFS[task].frontier}+, Strong ${CUTOFFS[task].strong}+, Basic ${CUTOFFS[task].basic}+.`;
 }
