@@ -1,6 +1,6 @@
 # Retro
 
-> **TODO (Yash) before submitting:** rewrite answers 1, 2 and 4 in your own words. Answer 3 needs a real input that broke the intake once the AI key is set (see the note there). Answer 5 is yours alone. Delete this note.
+> **TODO (Yash) before submitting:** rewrite answers 1 to 4 in your own words. Answer 5 is yours alone. Delete this note.
 
 ## 1. The hardest bug, and how I found it
 
@@ -26,7 +26,20 @@ What changed my mind was not a new benchmark. It was seeing the output as a user
 
 ## 3. How the intake prompt evolved
 
-> **TODO (Yash):** set an AI key (see README), then try the three example descriptions plus a few of your own, including messy ones: a very vague one ("we use GPT a lot"), one with per-day numbers, one naming a model we don't price, and one that tries to override the instructions. Note the first input that produced a wrong or rejected answer, what the model returned, and the change to `lib/intake/prompt.ts` or the schema that fixed it. Write it up here (150–400 words) and add a "What we tried that did not work" note to PROMPTS.md through `scripts/render-docs.ts`.
+The first live test of the intake (v1, with `gpt-4o-mini`) broke on one of our own example descriptions: *"Our coding agent uses Claude Fable 5.2, around 3,000 tasks a day with big prompts, and it must stay top quality."* The visitor got the fallback message, "The AI's answer did not pass our checks", even though the description is about as clear as they come.
+
+**What I suspected:** a bad model id or a wrong conversion of "3,000 tasks a day", because those were the hard parts of the prompt. The two other test inputs had worked: a support bot plus nightly tagging came back as two correct cards, and a deliberately vague "we use gpt a lot" came back with every value marked as an estimate.
+
+**What I tried:** I added one log line on the server that prints which schema rule failed, with field paths only and never the visitor's text. It said `lines.0.inferred.0: Invalid option`. The model id, task, numbers and quality were all fine. The model had put a name in its "fields I estimated" list that isn't one of our eight field names, and the schema rejected the entire answer for that one word.
+
+**What fixed it (intake v2):**
+- **The prompt** now lists the only names allowed in that list.
+- **The schema** drops unknown names from it instead of failing, because that list only decides which values get an "AI estimate" badge.
+- **Everything that feeds the maths** (model, task, counts, shares) is still checked strictly.
+
+The same description now fills one card correctly: Claude Fable 5.2, code, 90,000 requests a month, must stay frontier, with the guessed token sizes marked for review. A test now replays this case.
+
+**What I took from it:** being strict everywhere is not the same as being safe. A field that only drives a label should not be able to sink an answer; a field that drives the numbers should. The same test run also showed the rate limit working: my sixth call within ten minutes was refused with the friendly message, exactly as designed.
 
 ## 4. How I used AI coding tools
 

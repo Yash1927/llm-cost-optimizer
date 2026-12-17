@@ -1,6 +1,6 @@
 # Tests
 
-44 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
+47 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
 
 ## How to run
 
@@ -18,7 +18,7 @@ What the brief asks for, and where it is:
 
 - **At least 5 tests on the cost engine:** 20, in `tests/engine/engine.test.ts`.
 - **One that proves levers are not double-counted:** *"lever savings add up exactly to the total saving, and none is negative"*.
-- **At least 2 on validating LLM output:** 5, under "LLM output validation" in `tests/intake/intake.test.ts`.
+- **At least 2 on validating LLM output:** 6, under "LLM output validation" in `tests/intake/intake.test.ts`.
 
 ## `tests/engine/engine.test.ts`: the cost engine (20)
 
@@ -45,7 +45,7 @@ What the brief asks for, and where it is:
 | quality bar › never suggests a Basic-rated model when the user asked for good enough | Across all six task types, "good enough" only ever gets Frontier or Strong models. |
 | quality bar › warns in the comparison when an option is rated below today's model | Lower-rated options carry a "test it on real traffic first" note. |
 
-## `tests/intake/intake.test.ts`: the plain-English intake and its guards (9)
+## `tests/intake/intake.test.ts`: the plain-English intake and its guards (11)
 
 | Test | What it proves |
 | --- | --- |
@@ -53,18 +53,21 @@ What the brief asks for, and where it is:
 | **LLM output validation** › rejects an answer that is not JSON and falls back to the form | Chatty, non-JSON output is refused with the `invalid_output` message. |
 | **LLM output validation** › rejects models we do not price, unknown tasks and impossible numbers | Unknown model ids, unknown task types, shares above 100%, negative counts and empty answers all fail the schema. |
 | **LLM output validation** › accepts numbers written as strings and rounds counts | `"40000"` is read as 40,000 and 2,999.6 tokens becomes 3,000. |
+| **LLM output validation** › drops unknown names from the estimated-fields list instead of rejecting a good answer | A real failure from live testing: an unknown name in `inferred` no longer throws away an otherwise valid answer. |
 | **LLM output validation** › reports a timeout instead of hanging | A model that never answers is cut off at 8 seconds with the `timeout` message. |
 | guards › works with the AI switched off | With no key set, the endpoint answers `ai_off` and the form still works. |
+| guards › fails closed: if the rate limit or budget cannot be checked, the model is never called | If the database behind the counters is unreachable, the AI is not called and the visitor gets a message. |
 | guards › rejects descriptions that are too short or too long | Input must be 10 to 2,000 characters. |
 | guards › rate-limits one visitor after 5 calls in 10 minutes | The 6th call from one hashed IP is refused; another IP is not affected. |
 | guards › stops calling the model once the daily spend cap would be passed, and never allows more than $5 | Spend reservations stop at the cap, and a configured cap above $5 is clamped to $5. |
 
-## `tests/leads/leads.test.ts`: saving reports and capturing leads (4)
+## `tests/leads/leads.test.ts`: saving reports and capturing leads (5)
 
 | Test | What it proves |
 | --- | --- |
 | saving reports › saves a valid workload and returns a public link with an unguessable id | The report is stored and the link has a random 10-character id. |
 | saving reports › rejects an invalid workload and says so when the database is not set up | Bad input gets 400; no database gets a clear 503 instead of a crash. |
+| when the database is unreachable › answers with a clear 503 instead of crashing | A network or database failure becomes a clear message, not a blank error. |
 | lead capture › stores the lead, keeps it out of the public report and emails the report link | The email and company are written only to `leads`, never to `reports`, and the email contains the report link. |
 | lead capture › rejects a bad email, and quietly drops bots that fill in the hidden field | Invalid emails get 400; honeypot submissions get a success reply and nothing is stored. |
 
