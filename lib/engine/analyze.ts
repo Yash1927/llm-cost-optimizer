@@ -4,6 +4,7 @@
 
 import { CATALOG_VERSION, PROVIDER_NAMES, getModel } from "../catalog/models";
 import { ALLOWED_TIERS, REQUIREMENT_LABELS, TASK_LABELS, TIER_LABELS } from "../catalog/tasks";
+import type { QualityTier, TaskType } from "../catalog/tasks";
 import { tierOf } from "../catalog/tiers";
 import type { ModelEntry } from "../catalog/types";
 import {
@@ -58,10 +59,19 @@ function savingsFrom(steps: CostSteps): Record<Lever, number> {
   };
 }
 
-function tradeOffFor(model: ModelEntry, current: ModelEntry): string {
+const TIER_RANK: Record<QualityTier, number> = { frontier: 3, strong: 2, basic: 1 };
+
+function tradeOffFor(model: ModelEntry, current: ModelEntry, task: TaskType): string {
   if (model.id === current.id) return "Your current model, with the cheaper settings applied.";
   const parts: string[] = [];
   parts.push(model.provider === current.provider ? "Same provider, no new contract." : `New provider: ${PROVIDER_NAMES[model.provider]}.`);
+  const tier = tierOf(model.id, task);
+  const currentTier = tierOf(current.id, task);
+  if (tier && currentTier && TIER_RANK[tier] < TIER_RANK[currentTier]) {
+    parts.push(`Rated ${TIER_LABELS[tier]}, below your ${TIER_LABELS[currentTier]} model today: test it on real traffic first.`);
+  } else if (tier === "basic") {
+    parts.push("Basic quality for this task: test it on real traffic first.");
+  }
   if (!model.wait) parts.push("No batch discount.");
   if (model.peak) parts.push("Cheapest off-peak.");
   return parts.join(" ");
@@ -89,7 +99,7 @@ function reasonFor(line: WorkloadLine, result: Omit<LineResult, "reason" | "opti
     case "model": {
       const tier = TIER_LABELS[tierOf(chosen.id, line.task)!];
       const cheaper = percent(result.steps.current - result.steps.afterModel, result.steps.current);
-      return `${chosen.name} is rated ${tier} for ${TASK_LABELS[line.task].toLowerCase()}. The switch alone cuts this workload's cost by ${cheaper}% compared with ${current.name}.`;
+      return `${chosen.name} is rated ${tier} for ${TASK_LABELS[line.task].toLowerCase()} and on its own cuts this workload's cost by ${cheaper}% compared with ${current.name}.`;
     }
     case "routing":
       return `About ${Math.round(ROUTING_EASY_SHARE * 100)}% of requests are simple enough for ${getModel(result.routedModelId!).name}, which costs far less per token.`;
@@ -131,7 +141,7 @@ export function analyzeLine(line: WorkloadLine, asOf: string): LineResult {
       isCurrent: model.id === current.id,
       isRecommended: model.id === best.model.id,
       monthlyCost: plan.steps.afterWait,
-      tradeOff: tradeOffFor(model, current),
+      tradeOff: tradeOffFor(model, current, line.task),
     }));
 
   return { ...partial, reason: reasonFor(line, partial), options };

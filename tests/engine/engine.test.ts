@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { getModel } from "../../lib/catalog/models";
+import { TASK_TYPES } from "../../lib/catalog/tasks";
+import { tierOf } from "../../lib/catalog/tiers";
 import { analyzeLine, analyzeWorkload } from "../../lib/engine/analyze";
 import { ROUTING_EASY_SHARE } from "../../lib/engine/constants";
 import { costWithCaching } from "../../lib/engine/levers/caching";
@@ -187,5 +189,20 @@ describe("verdict", () => {
   it("flags big savings so Meterline can be shown prominently", () => {
     const big = makeLine({ modelId: "anthropic/claude-fable-5.2", task: "classification", quality: "cheapest", requestsPerMonth: 2_000_000 });
     expect(analyzeWorkload([big], TODAY).verdict).toBe("high");
+  });
+});
+
+describe("quality bar", () => {
+  it("never suggests a Basic-rated model when the user asked for good enough", () => {
+    for (const task of TASK_TYPES) {
+      const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task, prefixShare: 0.5 }), TODAY);
+      expect(["frontier", "strong"]).toContain(tierOf(result.chosenModelId, task));
+    }
+  });
+
+  it("warns in the comparison when an option is rated below today's model", () => {
+    const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task: "chat" }), TODAY);
+    const lower = result.options.find((option) => option.tier === "strong");
+    expect(lower?.tradeOff).toContain("test it on real traffic first");
   });
 });

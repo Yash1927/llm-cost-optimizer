@@ -15,8 +15,12 @@ interface Cutoffs {
 
 /** Coding and agentic tasks break first on weaker models, so they need higher scores. */
 const HARD_TASK_CUTOFFS: Cutoffs = { frontier: 57, strong: 50, basic: 35 };
-/** Chat, summaries, RAG and classification are forgiving, so smaller models qualify sooner. */
-const GENERAL_TASK_CUTOFFS: Cutoffs = { frontier: 57, strong: 35, basic: 10 };
+/**
+ * Chat, summaries, RAG and classification are more forgiving, so the Basic bar is low. "Strong" still
+ * means about 70% of the best score (65): a model at half the top score is not "good enough" for a team
+ * that cares about quality, so those only appear when someone picks "cheapest that works".
+ */
+const GENERAL_TASK_CUTOFFS: Cutoffs = { frontier: 57, strong: 45, basic: 10 };
 
 export const CUTOFFS: Record<TaskType, Cutoffs> = {
   code: HARD_TASK_CUTOFFS,

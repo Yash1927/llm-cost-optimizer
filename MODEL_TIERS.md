@@ -18,7 +18,7 @@ A model's score maps to a tier with fixed cut-offs. Coding and agentic work brea
 
 | Task types | Frontier | Strong | Basic |
 | --- | --- | --- | --- |
-| Chat, Classification / extraction, Summarisation, RAG / Q&A | 57+ | 35+ | 10+ |
+| Chat, Classification / extraction, Summarisation, RAG / Q&A | 57+ | 45+ | 10+ |
 | Code generation, Agentic / multi-step | 57+ | 50+ | 35+ |
 
 A score below Basic, or no score at all, means "not rated" (shown as –). The engine never suggests a model for a task it is not rated for. People can still pick it as the model they use today.
@@ -34,7 +34,7 @@ A score below Basic, or no score at all, means "not rated" (shown as –). The e
 | Claude Fable 5.2 | Anthropic | 65 | Frontier | Frontier | Frontier | Frontier | Frontier | Frontier |
 | Claude Opus 5.5 | Anthropic | 59 | Frontier | Frontier | Frontier | Frontier | Frontier | Frontier |
 | Claude Sonnet 5.5 | Anthropic | 55 | Strong | Strong | Strong | Strong | Strong | Strong |
-| Claude Haiku 5.5 | Anthropic | 37 | Strong | Strong | Strong | Basic | Strong | Basic |
+| Claude Haiku 5.5 | Anthropic | 37 | Basic | Basic | Basic | Basic | Basic | Basic |
 | Gemini 4 Carbon | Google | 60 | Frontier | Frontier | Frontier | Frontier | Frontier | Frontier |
 | Gemini 4 Hydrogen | Google | 54 | Strong | Strong | Strong | Strong | Strong | Strong |
 | Gemini 3.8 Flash | Google | judgement | Strong | Strong | Strong | Basic | Strong | Basic |
@@ -43,7 +43,7 @@ A score below Basic, or no score at all, means "not rated" (shown as –). The e
 | Mistral Small 4 | Mistral | 4 | – | – | – | – | – | – |
 | Ministral 3 (3B) | Mistral | judgement | – | Basic | – | – | – | – |
 | DeepSeek V4 Pro | DeepSeek | 23 | Basic | Basic | Basic | – | Basic | – |
-| DeepSeek V4.1 Flash | DeepSeek | 41 | Strong | Strong | Strong | Basic | Strong | Basic |
+| DeepSeek V4.1 Flash | DeepSeek | 41 | Basic | Basic | Basic | Basic | Basic | Basic |
 | gpt-oss-120b | Groq | 4 | – | – | – | – | – | – |
 | gpt-oss-20b | Groq | not scored | – | – | – | – | – | – |
 
