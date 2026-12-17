@@ -38,11 +38,11 @@ function PlanSketch() {
   return (
     <div aria-hidden className="rounded-lg bg-night p-3 font-mono text-[11px]">
       <div className="flex justify-between text-ash">
-        <span>Now</span>
+        <span>Now, a month</span>
         <span className="line-through decoration-ash-dim">{usd(EXAMPLE_RESULT.totals.current)}</span>
       </div>
       <div className="mt-1.5 flex justify-between text-snow">
-        <span>After</span>
+        <span>After, a month</span>
         <span>{usd(EXAMPLE_RESULT.totals.afterWait)}</span>
       </div>
       <div className="mt-2.5 rounded bg-lime px-2 py-1 text-center font-medium text-night">You save {percent(EXAMPLE_SHARE)}</div>

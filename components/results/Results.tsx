@@ -110,7 +110,9 @@ export function Results({ result, lines, shared }: ResultsProps) {
               <p className="mt-1 font-display text-[64px] leading-[0.95] font-extrabold tracking-[-0.035em] text-lime font-stretch-condensed sm:text-[96px]">
                 <CountUp value={result.annualSaving} format={usd} />
               </p>
-              <p className="mt-2 text-[17px] text-ash">a year, {percent(share)} less than you pay today.</p>
+              <p className="mt-2 text-[17px] text-ash">
+                a year: {usd(result.monthlySaving)} off your {usd(totals.current)} monthly bill ({percent(share)} less).
+              </p>
             </div>
             <div>
               {totals.current > 0 && (
@@ -128,7 +130,7 @@ export function Results({ result, lines, shared }: ResultsProps) {
           </div>
 
           <div className={`${card} animate-rise p-6 [--i:1] sm:p-8`}>
-            <p className="eyebrow text-ash-dim">Your bill, line by line</p>
+            <p className="eyebrow text-ash-dim">Your bill per month, line by line</p>
             <div className="mt-4">
               <BillReceipt totals={totals} savings={result.savings} />
             </div>

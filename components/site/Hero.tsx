@@ -54,7 +54,9 @@ export function Hero() {
             <p className="font-display text-[64px] leading-none font-extrabold tracking-[-0.03em] text-lime font-stretch-condensed sm:text-[76px]">
               {usd(example.annualSaving)}
             </p>
-            <p className="mt-1 text-[15px] text-ash">a year, {percent(exampleShare)} of their bill</p>
+            <p className="mt-1 text-[15px] text-ash">
+              a year: {usd(example.monthlySaving)} off a {usd(example.totals.current)} monthly bill ({percent(exampleShare)})
+            </p>
 
             <div className="mt-6 space-y-2" aria-hidden>
               <div className="flex items-center gap-3">
@@ -68,11 +70,12 @@ export function Hero() {
             </div>
 
             <div className="mt-6 border-t border-night-line pt-5">
+              <p className="eyebrow mb-3 text-ash-dim">Their bill per month, at list prices</p>
               <BillReceipt totals={example.totals} savings={example.savings} />
             </div>
           </div>
           <p className="mt-3 text-center font-mono text-[11px] text-ash-dim">
-            A coding assistant on Claude Fable 5.2 and nightly summaries on Gemini 4 Carbon. Monthly, at list prices.
+            A coding assistant on Claude Fable 5.2 and nightly summaries on Gemini 4 Carbon.
           </p>
         </figure>
       </div>
