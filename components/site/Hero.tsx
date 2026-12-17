@@ -4,7 +4,7 @@
 import { BillReceipt } from "@/components/results/Receipt";
 import { button, container } from "@/components/ui/styles";
 import { CATALOG_VERSION, MODELS, PROVIDER_NAMES } from "@/lib/catalog/models";
-import { percent, usd } from "@/lib/format";
+import { usd } from "@/lib/format";
 import { EXAMPLE_RESULT as example, EXAMPLE_SHARE as exampleShare } from "./example";
 import { TokenField } from "./TokenField";
 
@@ -53,9 +53,7 @@ export function Hero() {
             <p className="mt-5 text-[15px] text-ash">This team could save</p>
             <p className="font-display text-[64px] leading-none font-extrabold tracking-[-0.03em] text-lime font-stretch-condensed sm:text-[76px]">
               {usd(example.annualSaving)}
-            </p>
-            <p className="mt-1 text-[15px] text-ash">
-              a year: {usd(example.monthlySaving)} off a {usd(example.totals.current)} monthly bill ({percent(exampleShare)})
+              <span className="ml-2 font-sans text-[18px] font-medium tracking-normal text-ash">a year</span>
             </p>
 
             <div className="mt-6 space-y-2" aria-hidden>
