@@ -64,16 +64,16 @@ Four moves you can make, applied one after another, then Meterline's discount on
   Today's bill                                       $12,400
     − 1. A cheaper model that is good enough           −9,375   ← changes every token's price, so it goes first
     − 2. Send the easy 30% of requests to a small model  −798   ← only on the traffic that is left
-    − 3. Cache the repeated start of each prompt         −481   ← on the model you will actually use
+    − 3. Cache the repeated start of each prompt         −489   ← on the model you will actually use
     − 4. Batch or off-peak for requests that can wait    −113   ← on what is left after caching
-    = Your new bill                                     $1,634
-    − Meterline's committed discount (flat 20%)          −327   ← shown on its own: a deal you sign, not a change you make
+    = Your new bill                                     $1,626
+    − Meterline's committed discount (flat 20%)          −325   ← shown on its own: a deal you sign, not a change you make
 ```
 *(The worked example on the home page, at prices checked 16 Dec 2026.)*
 
 - **Cheaper model.** Every model has a tier per task type: Frontier, Strong or Basic (`MODEL_TIERS.md`, from the Artificial Analysis Intelligence Index with written cut-offs). "Must stay frontier" allows Frontier; "good enough" allows Frontier or Strong; "cheapest that works" allows all three. Among those, we pick the model with the **lowest final cost** after routing, caching and batch, but never one whose base price is higher than today's. The top-3 table comes from the same list, so it can never show a cheaper option than the pick.
 - **Routing.** We assume 30% of requests are easy and can go to the cheapest model rated for the task. The RouteLLM study (https://arxiv.org/abs/2406.18665) routed about half of queries to a weaker model and kept about 95% of GPT-4 quality; we use 30% to stay on the safe side. It is a switch per card.
-- **Caching.** Only the repeated prefix is cached, only if it is longer than the provider's minimum, and only if it is cheaper than not caching. Writes are counted from each provider's cache lifetime.
+- **Caching.** Only the repeated prefix is cached, only if it is longer than the provider's minimum, and only if it is cheaper than not caching. A write is counted only when a request finds the cache cold: with requests arriving at random, that happens with probability e^(−rate × cache lifetime). Teams that already cache say so with a switch, and their bill today then includes the cache discount, so no caching saving is counted twice. Both came from testing the tool on TalkMate's real usage: the first version priced its voice coach at 4× the real bill; now it is within about 50%, the rest being a reseller's prices versus the provider's official ones.
 - **Batch / off-peak.** Requests that can wait get the batch price. DeepSeek has no batch API but is half price off-peak, so there "can wait" means "run it off-peak". Where a provider does not say batch and cache discounts stack, we give only the bigger one.
 - **Prices that change on a known date** (Gemini 3.8 Flash doubles on 1 January 2027) are in the catalog with their date, and the engine prices everything for the day you ask.
 

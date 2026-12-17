@@ -1,6 +1,6 @@
 # Tests
 
-47 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
+49 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
 
 ## How to run
 
@@ -16,11 +16,11 @@ No API keys or database are needed: the LLM is replaced by a fake `fetch`, the d
 
 What the brief asks for, and where it is:
 
-- **At least 5 tests on the cost engine:** 20, in `tests/engine/engine.test.ts`.
+- **At least 5 tests on the cost engine:** 22, in `tests/engine/engine.test.ts`.
 - **One that proves levers are not double-counted:** *"lever savings add up exactly to the total saving, and none is negative"*.
 - **At least 2 on validating LLM output:** 6, under "LLM output validation" in `tests/intake/intake.test.ts`.
 
-## `tests/engine/engine.test.ts`: the cost engine (20)
+## `tests/engine/engine.test.ts`: the cost engine (22)
 
 | Test | What it proves |
 | --- | --- |
@@ -44,6 +44,8 @@ What the brief asks for, and where it is:
 | verdict › flags big savings so Meterline can be shown prominently | Savings over $1,000 a month get the prominent Meterline card. |
 | quality bar › never suggests a Basic-rated model when the user asked for good enough | Across all six task types, "good enough" only ever gets Frontier or Strong models. |
 | quality bar › warns in the comparison when an option is rated below today's model | Lower-rated options carry a "test it on real traffic first" note. |
+| caching › counts a cache write only when the cache has gone cold | Writes follow e^(−rate × cache lifetime): about 237 a month for TalkMate's Maya instead of 720, nearly every request at very low volume, and at least one. |
+| caching › puts an existing cache discount in today's bill and counts no caching saving | With "We already cache this prompt" on, today's bill includes caching, the caching saving is 0, and the savings still add up with none negative. |
 
 ## `tests/intake/intake.test.ts`: the plain-English intake and its guards (11)
 
