@@ -8,7 +8,7 @@ The copy below is what ships on the home page.
 
 **Subheadline (24 words):** Tell us which models you use and roughly how much. We show what to switch, cache and batch, and exactly how much you save.
 
-**Under the buttons:** 19 models · 6 providers · prices checked 16 Dec 2026
+**Under the buttons:** 19 models · 6 providers
 
 ## Primary CTA
 

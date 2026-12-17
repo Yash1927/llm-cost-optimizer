@@ -3,14 +3,10 @@
 
 import { BillReceipt } from "@/components/results/Receipt";
 import { button, container } from "@/components/ui/styles";
-import { CATALOG_VERSION, MODELS, PROVIDER_NAMES } from "@/lib/catalog/models";
+import { MODELS, PROVIDER_NAMES } from "@/lib/catalog/models";
 import { usd } from "@/lib/format";
 import { EXAMPLE_RESULT as example, EXAMPLE_SHARE as exampleShare } from "./example";
 import { TokenField } from "./TokenField";
-
-const checkedOn = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(
-  new Date(CATALOG_VERSION),
-);
 
 export function Hero() {
   return (
@@ -40,7 +36,7 @@ export function Hero() {
             </a>
           </div>
           <p className="mt-8 font-mono text-[12px] text-ash-dim">
-            {MODELS.length} models · {Object.keys(PROVIDER_NAMES).length} providers · prices checked {checkedOn}
+            {MODELS.length} models · {Object.keys(PROVIDER_NAMES).length} providers
           </p>
         </div>
 
