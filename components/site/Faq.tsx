@@ -23,7 +23,7 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
   },
   {
     q: "Is my data stored?",
-    a: "No. The maths runs in your browser, and your inputs are only saved on your own device so a reload does not lose them. Nothing is sent to us.",
+    a: "Not unless you choose to. The maths runs in your browser and your cards are saved only on your device. If you use the AI helper, your description goes to our AI provider to fill in the cards. If you share or email a report, we store the workload (models, volumes, settings) so the link works, and your email separately. A shared link never shows your email or company.",
   },
   {
     q: "How accurate is this?",

@@ -122,7 +122,7 @@ export function Estimator() {
               <button type="submit" className={`${button.dark} w-full sm:w-auto sm:px-10`}>
                 Show my savings <span aria-hidden className="text-lime">→</span>
               </button>
-              <p className="text-[13px] text-faint">Instant and free. Worked out in your browser, nothing is sent.</p>
+              <p className="text-[13px] text-faint">Instant and free. Worked out in your browser.</p>
             </div>
           </form>
         </div>

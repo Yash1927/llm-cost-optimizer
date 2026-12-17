@@ -61,7 +61,8 @@ export function IntakeBox({ onExtracted }: { onExtracted: (result: IntakeResult)
       <p className="eyebrow text-lime">Fastest way · AI helper</p>
       <h3 className="mt-2 font-display text-[30px] leading-tight font-extrabold tracking-[-0.02em] font-stretch-condensed">Describe it in your own words</h3>
       <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ash">
-        We fill in the cards below for you. You check them, and nothing is calculated until you press Show my savings.
+        We fill in the cards below for you. You check them, and nothing is calculated until you press Show my savings. Your description is sent to
+        our AI provider only to fill in the cards.
       </p>
 
       <form
