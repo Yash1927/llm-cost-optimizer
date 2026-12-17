@@ -91,6 +91,15 @@ The visitor's text, trimmed and wrapped in tags so it reads as data:
 | `upstream` | The AI helper is not responding right now. Fill in the cards below instead; it takes about a minute. |
 | `invalid_output` | The AI's answer did not pass our checks, so we did not use it. Try rewording, or fill in the cards below instead; it takes about a minute. |
 
+## Why it is written this way
+
+- **The model list is in the prompt.** The LLM can only choose models we price, and the schema enforces the same list again. An older or unknown model maps to the same provider's model at the same level (flagship, mid, small) and is marked as estimated, so "GPT-4-class" still lands somewhere sensible.
+- **`null` instead of a guess.** When the text gives nothing to go on, the model returns `null` and our code fills a documented default. A made-up number from the model would look exactly like a real one; a default we chose is known and marked.
+- **The `inferred` list.** The model says which fields it estimated, so the form can mark them **AI estimate** for review, as the brief asks. Defaults we fill in are marked too.
+- **The conversion rules are spelled out** (per day × 30, per week × 4.3, 1 token ≈ 0.75 words, "nightly" means it can wait). The model does the arithmetic a person would, the same way every time.
+- **The description is wrapped in tags and treated as data**, with a rule to ignore instructions inside it, so a pasted prompt can't redirect the model.
+- **`temperature: 0` and JSON mode.** The same description gives the same cards, and a malformed answer fails fast instead of half-filling the form.
+
 ## Guards
 
 - Input: 10 to 2,000 characters.
