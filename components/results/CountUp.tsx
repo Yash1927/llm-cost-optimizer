@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 
 interface CountUpProps {
   value: number;
-  format: (n: number) => string;
   durationMs?: number;
 }
 
@@ -12,7 +11,7 @@ interface CountUpProps {
  * Renders the final number right away (so the server HTML and screen readers get the real value),
  * then rolls the digits up from the previous value. Skipped for people who prefer reduced motion.
  */
-export function CountUp({ value, format, durationMs = 900 }: CountUpProps) {
+export function CountUp({ value, durationMs = 900 }: CountUpProps) {
   const ref = useRef<HTMLSpanElement>(null);
   const shown = useRef(0);
 
@@ -40,7 +39,7 @@ export function CountUp({ value, format, durationMs = 900 }: CountUpProps) {
       shown.current = value;
       node.nodeValue = format(value);
     };
-  }, [value, format, durationMs]);
+  }, [value, durationMs]);
 
   return <span ref={ref}>{format(value)}</span>;
 }
