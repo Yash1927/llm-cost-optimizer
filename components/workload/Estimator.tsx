@@ -131,7 +131,7 @@ export function Estimator() {
         {result ? `Results updated. You could save ${usd(result.annualSaving)} a year.` : ""}
       </p>
       <div ref={resultsRef} className="scroll-mt-0">
-        {result && <Results result={result} />}
+        {result && <Results result={result} lines={lines} />}
       </div>
     </>
   );
