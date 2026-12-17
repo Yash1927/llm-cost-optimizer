@@ -1,37 +1,22 @@
 # Architecture
 
-**TokenTrim** (working name) tells you what your LLM bill should be.
-You describe how you use LLMs, and in a few seconds you see what you pay today, what you could pay, and exactly how.
+**TokenTrim** tells a team what their LLM bill should be. You describe how you use LLMs, and you see what you pay today, what you could pay, and exactly which changes get you there, with every price linked to its source.
 
 ---
 
 ## The big idea
 
 ```
-  You describe your workload      AI turns it into a form      You check the form      Plain code does the math
-  "40k support chats a month"  →  model, requests, tokens   →  fix anything wrong   →  savings, with sources
-                                   (the only AI step)                                   (no AI here)
+  You describe your workload      AI turns it into cards       You check the cards      Plain code does the maths
+  "40k support chats a month"  →  model, requests, tokens   →  fix anything wrong    →  savings, with sources
+                                   (the only AI step)                                    (no AI here)
 ```
 
 Three rules:
 
-1. **AI only fills the form.** Guessing token counts from a sentence is hard for people and easy for an LLM. Arithmetic is easy for code and risky for an LLM. So every number in the report comes from tested code.
-2. **Every number has a source.** Prices link to official pricing pages. "This model is good enough" links to a public benchmark or the provider's own docs.
-3. **It still works when the AI doesn't.** If the AI is slow, down or over budget, you get the manual form and a short message. Nothing else breaks.
-
----
-
-## What a visit looks like
-
-```
- ┌───────────┐    ┌────────────────┐    ┌──────────────┐    ┌────────────────┐    ┌──────────────────┐
- │  Landing  │ →  │ Describe it    │ →  │ Check lines  │ →  │ See savings    │ →  │ Save or share    │
- │ (5 sec to │    │ (or fill the   │    │ (guesses are │    │ (big numbers   │    │ (email only now, │
- │ get it)   │    │  form by hand) │    │  marked)     │    │  first)        │    │  after value)    │
- └───────────┘    └────────────────┘    └──────────────┘    └────────────────┘    └──────────────────┘
-```
-
-No login anywhere. We ask for an email only after you have seen your savings.
+1. **AI only fills the form.** Guessing token counts from a sentence is hard for people and easy for an LLM. Arithmetic is easy for code and risky for an LLM. So every number in a report comes from tested code in `lib/engine`.
+2. **Every number has a source.** Prices link to official pricing pages (`PRICING_SOURCES.md`). "This model is good enough" links to a public benchmark (`MODEL_TIERS.md`). Both files are generated from the code, and a test fails if they drift.
+3. **It still works when the AI doesn't.** If the AI is off, slow, wrong or over budget, you see a short message and fill in the cards by hand. Nothing else breaks.
 
 ---
 
@@ -39,136 +24,139 @@ No login anywhere. We ask for an email only after you have seen your savings.
 
 ```mermaid
 flowchart LR
-  B[Browser<br/>form saved on reload] -- "description" --> I[Intake API]
-  I -- "checks: length, rate limit, daily budget" --> L[(LLM)]
-  L -- "JSON" --> V{Valid?}
-  V -- yes --> B
-  V -- "no / timeout / budget hit" --> B
-  B -- "workload lines" --> R[Report API]
-  R --> E[Cost engine<br/>plain TypeScript]
-  P[Price list + model tiers<br/>with sources] --> E
-  R --> D[(Postgres)]
-  D --> S[Public report page<br/>+ preview image]
-  B -- "email" --> M[Lead API] --> D
-  M --> X[Email with report link]
+  subgraph Browser
+    F[Form cards<br/>saved in localStorage] --> E1[Cost engine<br/>loaded on demand]
+    E1 --> UI[Savings plan]
+  end
+  F -- "description" --> I["/api/intake"]
+  I -- "length, rate limit, daily budget" --> L[(LLM, any OpenAI-compatible API)]
+  L -- "JSON" --> V{"Zod schema"}
+  V -- "valid: cards marked AI estimate" --> F
+  V -- "invalid / timeout / over budget: message" --> F
+  UI -- "workload" --> R["/api/reports"]
+  R --> E2[Same engine<br/>on the server] --> D[(Neon Postgres)]
+  UI -- "email" --> M["/api/leads"] --> D
+  M --> X[Resend email<br/>with report link]
+  D --> S["/r/[id] public page<br/>+ preview image"]
+  P[Price list + tiers<br/>with sources] --> E1 & E2
 ```
 
 ---
 
 ## From a sentence to a shareable report
 
-1. You type a description (up to 2,000 characters).
-2. The server checks three things before calling the AI: is the text too long, has this IP asked too often, have we hit today's AI budget? If any answer is yes, you go straight to the manual form.
-3. The AI gets a fixed prompt and must answer in a fixed JSON shape, within 8 seconds.
-4. The answer is checked against a schema. Bad or missing values never reach the form.
-5. You see the lines with every guessed value marked "estimated". You fix what is wrong.
-6. You press "Show my savings". The cost engine runs in your browser for an instant result and again on the server, so nobody can save fake numbers.
-7. The report is saved with a random link like `/r/k3p9x2`. That page is public, shows models, volumes and savings, and never shows your email or company.
+1. You type a description (10 to 2,000 characters), or fill in the cards yourself.
+2. Before calling the AI, the server checks the length, this IP's rate limit (5 per 10 minutes, 20 a day) and today's budget. If any check fails, you get a one-line message and the cards still work.
+3. The AI gets a fixed prompt (`PROMPTS.md`) and must answer with JSON in a fixed shape, within 8 seconds.
+4. The answer must pass a Zod schema: only model ids we price, only known task types, numbers within limits. Anything the AI left blank is filled with a default. Every guess is marked **AI estimate** on the card.
+5. You check the cards and press **Show my savings**. Nothing is calculated before that.
+6. The engine runs in your browser, so results are instant and update as you edit.
+7. **Share** saves the workload. The server runs the engine again itself (it never trusts totals from the browser) and stores the price date, so the report always shows the same numbers. You get a link like `/r/k3Hp9xQ2mT`: random, 10 characters, not guessable.
+8. **Email me this report** stores your email in a separate table and sends the link. The public page never shows an email or company name.
 
 ---
 
 ## How the savings are calculated
 
-The engine applies five money-saving moves, one after another. Each move works on what is left after the move before it, so nothing is counted twice.
+Four moves you can make, applied one after another, then Meterline's discount on what is left. Each move works on the bill the move before it left, so nothing is counted twice. A test checks that the moves add up exactly to the total saving.
 
 ```
-  Today's bill                                  $10,000
-    − 1. Use a cheaper model that is good enough   −4,000    ← biggest move, so it goes first
-    − 2. Send easy requests to a small model         −900    ← only on the traffic that is left
-    − 3. Cache the repeated part of the prompt       −700    ← on the model you will actually use
-    − 4. Run jobs that can wait in batch             −400    ← on what is left after caching
-    = Your bill after changes                       $4,000
-    − 5. Meterline's 20% committed discount          −800    ← last, on the final bill
-    = With Meterline                                $3,200
+  Today's bill                                       $12,400
+    − 1. A cheaper model that is good enough           −9,375   ← changes every token's price, so it goes first
+    − 2. Send the easy 30% of requests to a small model  −798   ← only on the traffic that is left
+    − 3. Cache the repeated start of each prompt         −481   ← on the model you will actually use
+    − 4. Batch or off-peak for requests that can wait    −113   ← on what is left after caching
+    = Your new bill                                     $1,634
+    − Meterline's committed discount (flat 20%)          −327   ← shown on its own: a deal you sign, not a change you make
 ```
-*(Example numbers, just to show the shape.)*
+*(The worked example on the home page, at prices checked 16 Dec 2026.)*
 
-Why this order: switching models changes the price of every token, so it has to come first. Caching savings on a model you are about to stop using are not real savings, so caching is always worked out on the new model. Because each step only sees what the previous step left, the five savings always add up exactly to the total. A test checks this.
+- **Cheaper model.** Every model has a tier per task type: Frontier, Strong or Basic (`MODEL_TIERS.md`, from the Artificial Analysis Intelligence Index with written cut-offs). "Must stay frontier" allows Frontier; "good enough" allows Frontier or Strong; "cheapest that works" allows all three. Among those, we pick the model with the **lowest final cost** after routing, caching and batch, but never one whose base price is higher than today's. The top-3 table comes from the same list, so it can never show a cheaper option than the pick.
+- **Routing.** We assume 30% of requests are easy and can go to the cheapest model rated for the task. The RouteLLM study (https://arxiv.org/abs/2406.18665) routed about half of queries to a weaker model and kept about 95% of GPT-4 quality; we use 30% to stay on the safe side. It is a switch per card.
+- **Caching.** Only the repeated prefix is cached, only if it is longer than the provider's minimum, and only if it is cheaper than not caching. Writes are counted from each provider's cache lifetime.
+- **Batch / off-peak.** Requests that can wait get the batch price. DeepSeek has no batch API but is half price off-peak, so there "can wait" means "run it off-peak". Where a provider does not say batch and cache discounts stack, we give only the bigger one.
+- **Prices that change on a known date** (Gemini 3.8 Flash doubles on 1 January 2027) are in the catalog with their date, and the engine prices everything for the day you ask.
 
-### Each move in one or two lines
-
-- **Cheaper model.** Every model gets a quality level per task type: top, strong, or basic (see `MODEL_TIERS.md`). "Must stay frontier" allows only top, "good enough" allows top or strong, "cheapest that works" allows any. We pick the cheapest model allowed. A per-line switch can keep you on your current provider.
-- **Routing.** We assume **30% of requests are easy** (greetings, short follow-ups) and can go to a small model. The RouteLLM study (https://arxiv.org/abs/2406.18665) sent about half of queries to a weaker model and kept about 95% of GPT-4 quality. We use 30% to stay on the safe side.
-- **Caching.** Only the repeated part of the prompt is cached, and only if it is longer than the provider's minimum. Each provider has its own price for writing and reading the cache, and we use each one's real numbers.
-- **Batch.** The share of requests that can wait up to 24 hours gets the provider's batch price. DeepSeek has no batch API but charges half price off-peak, so for DeepSeek "can wait" means "run it off-peak". If a provider does not say that batch and caching discounts stack, we give only the bigger one.
-- **Meterline's 20%.** A flat 20% off the final bill, as the brief says. It is shown separately because you only get it through Meterline.
-
-### What the engine will never do
-
-- Recommend a model that is not suitable for the task.
-- Show a negative saving or make one up. If you are already efficient, the report says so.
-- Hide that it used a default. Defaults are labelled "estimated".
+The engine never recommends a model below your quality bar, never shows a negative saving, and says so plainly when your setup is already lean.
 
 ---
 
 ## Keeping the AI cheap, fast and safe
 
-| Guard | Limit | What the user sees if it trips |
+| Guard | Limit | What happens when it trips |
 |---|---|---|
-| Text length | 2,000 characters | A character counter; can't submit more |
-| Per-IP limit | 5 tries per 10 minutes, 20 per day | "Try the form below, it takes a minute" |
-| Daily AI budget | $2 a day, counted from real token usage | AI helper off until tomorrow, form still works |
-| Answer size | about 800 tokens max | Nothing; it just keeps each call's cost known |
-| Time limit | 8 seconds | Falls back to the form |
-| Budget on the key itself | Set in the provider dashboard | A second wall in case our counter fails |
+| Input | 10 to 2,000 characters | Can't submit; counter shows the length |
+| Rate limit per hashed IP | 5 calls per 10 minutes, 20 per day | "Try again later, or fill in the cards" |
+| Daily spend cap | `LLM_DAILY_CAP_USD`, default $2, never above $5 in code | AI helper off until tomorrow; everything else works |
+| Output size | 900 tokens | Keeps every call's worst-case cost known |
+| Timeout | 8 s on the server, 15 s in the browser | Message, cards unchanged |
+| Provider-side limit | A credit limit on the API key itself | A second wall if our counter ever failed |
 
-The brief allows up to $5 a day. We stop at $2 to leave room for error. One call costs a fraction of a cent, so $2 covers hundreds of descriptions a day. IP addresses are stored only as hashes.
+**How the cap works.** Before each call, the worst-case cost (the 3,412-character system prompt plus 2,000 characters of input, counted at 3 characters per token, plus 900 output tokens) is reserved against today's total in Postgres. After the call, the reservation is swapped for the real cost from the API's usage numbers. So even 100 requests arriving at once cannot pass the cap. On Groq's `gpt-oss-20b` ($0.17 / $0.36 per 1M tokens) one call costs at most $0.00063, so $2 covers about 3,170 descriptions a day.
 
-The email form has the same IP limit plus a hidden spam trap, so it can't be used to send spam.
+**Latency.** One LLM call per description, `temperature: 0`, JSON mode, no retries. Everything after that (the engine, the results, the charts) is local and instant.
+
+IPs are stored only as salted hashes. The lead form has the same rate limit plus a hidden honeypot field: bots that fill it get a success reply and nothing is stored.
 
 ---
 
 ## What we store
 
 ```
- reports  →  the workload, the result, which price list was used, savings   (public)
- leads    →  email, optional company, role and spend band, link to a report (private)
- counters →  rate limits and today's AI spend                               (internal)
+ reports   →  workload lines, price date, totals, verdict        (public through /r/<id>)
+ leads     →  email, optional company / role / spend band,
+              intent, wants a call, hashed IP, report id         (private, never rendered)
+ counters  →  rate-limit windows and today's AI spend            (internal, expiring)
 ```
 
-Public pages only ever read `reports`. Emails live in `leads`, so they can't leak into a shared link.
+Schema: `db/schema.sql`. Public pages read only `reports`, so personal data cannot leak into a shared link.
 
 ---
 
-## Design
+## Code map
 
-- **One job per screen.** Describe, check, see savings. Nothing else competes for attention.
-- **Big numbers first.** Today's spend, new spend and yearly savings are the largest text on the page, and they count up when the page opens. Watching a number grow feels good and keeps people reading.
-- **Clear charts, not decoration.** A simple bar chart shows how much each move saves, and each line has a before → after view. No icon packs, no emoji, no stock art.
-- **Short reasons.** One sentence per recommendation, with details one click away.
-- **Calm motion.** Numbers count up and bars grow, and that's all. "Reduce motion" turns it off.
-- **Accessible.** Real labels, visible focus, good contrast, works with a keyboard, and the chart has a table version for screen readers.
-- **Fast.** Server-rendered pages, little JavaScript, no chart library. Target Lighthouse mobile 90+.
+| Folder | What lives there |
+|---|---|
+| `lib/catalog` | Prices, cache and batch rules per model, benchmark scores, tiers. Every number carries its source URL and check date. |
+| `lib/engine` | The cost engine: one file per lever, `analyze.ts` applies them in order. Pure functions, no I/O. |
+| `lib/intake` | The LLM prompt, the client, the Zod schema for its answer and the intake flow with its guards. |
+| `lib/guards` | Rate limits and the spend cap over a small counter interface (memory in tests, Postgres in production). |
+| `lib/reports`, `lib/leads`, `lib/email`, `lib/db` | Saving reports, capturing leads, sending the email, the database client. |
+| `components` | The site: `site` (hero, steps, FAQ), `workload` (the form), `intake` (the AI box), `results` (statement, chart, comparison, sharing). |
+| `scripts/render-docs.ts` | Generates `PRICING_SOURCES.md`, `MODEL_TIERS.md` and `PROMPTS.md` from the code. |
+| `tests` | Engine, intake, guards, leads, form helpers and doc drift tests (see `TESTS.md`). |
 
 ---
 
 ## Why this stack
 
-| Tool | Why we picked it |
+| Tool | Why |
 |---|---|
-| Next.js + TypeScript | One project for the pages, the API (so the AI key stays on the server) and share pages with previews. Types keep the money math honest. |
-| Tailwind CSS | A clean custom design without a template. |
-| Zod | Checks the AI's answer at runtime and gives TypeScript types for free. |
-| Neon Postgres | Real Postgres with a free tier. It also holds rate-limit counters, so there is only one backend to run. |
-| Resend | Simple API for the "here is your report" email. |
-| `next/og` | Makes a preview image with the savings number for every shared link. |
-| Vitest | Fast tests for the engine and the AI-answer checks. |
-| Vercel | Push to deploy, with a preview link for every change. |
+| Next.js 16 + TypeScript | One project for the page, the API routes (so the AI key stays on the server) and the share pages with preview images. Cache Components lets the home page ship as static HTML and share pages stream the report into a prerendered shell. |
+| Tailwind CSS 4 | A custom design without a template. |
+| Zod | Checks the AI's answer, stored reports and every API body at runtime, and gives TypeScript types from the same schema. |
+| Neon Postgres (HTTP driver) | Real Postgres with a free tier; no connection pool to manage in serverless functions. It also holds the rate-limit and spend counters, so there is one backend. |
+| Resend | One REST call for the "here is your report" email, no SDK. |
+| `next/og` | A preview image with the savings number for every shared link. |
+| Vitest | Fast tests; file snapshots keep the generated docs honest. |
+| Vercel | Push to deploy, environment variables per environment. |
+
+No chart library: the waterfall and bars are plain HTML, which keeps the JavaScript small. The engine and results are loaded only when someone asks for results. Mobile Lighthouse on the production build: Performance 91, Accessibility 100, Best Practices 100, SEO 100.
 
 ---
 
 ## The hardest part
 
-Making the savings numbers believable. Prices change, every provider handles caching differently, and "good enough" is a judgement call. We handle it with one price list that carries its sources, quality levels backed by public benchmarks (with judgement calls written down), and tests that lock the math in place.
+Making the recommendation trustworthy, not just cheap. The first version rated any model scoring 35+ on the Intelligence Index as "Strong" for everyday tasks, so Claude Haiku 5.5 (37, about half the top score, and a fortieth of the price) won almost every "good enough" workload. Testing it like a user showed the problem. Strong now needs 45 (about 70% of the best score), options rated below today's model say so, and a test fails if a "good enough" line ever gets a Basic model.
 
 ---
 
 ## At 10,000 reports a day
 
-That is about 7 a minute, which the app handles today. What we would change:
+That is about 7 a minute, well within what the app handles today. What we would change:
 
-- **Rate limits move to Redis**, so checks stay fast in bursts.
-- **Preview images are cached**, since a report never changes.
-- **Repeated descriptions reuse the AI answer**, because many people paste similar text.
-- **Prices update on a schedule**, and saved reports are re-run when a price changes. That also powers "tell me when prices drop".
-- **Leads go to Meterline's CRM** through a queue.
+- **AI budget.** If 30% of visitors use the AI box, that is about 3,000 calls a day, right at the $2 cap. We would cache answers for identical descriptions, move to the cheapest model that passes our intake tests, and raise the cap knowingly.
+- **Counters move to Redis** (Upstash), so hot rate-limit rows stop hitting Postgres on every request.
+- **Prices update on a schedule**, saved reports are re-run when a price changes, and that powers "tell me when prices drop" emails.
+- **Leads go to Meterline's CRM** through a queue, with retries for email.
+- **Share pages and preview images** are already cached forever (reports never change), so they cost nothing extra at scale.

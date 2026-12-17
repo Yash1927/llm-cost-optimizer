@@ -38,7 +38,7 @@ describe("task defaults", () => {
   });
 });
 
-describe("workload schema (guards saved data, and later LLM output and API input)", () => {
+describe("workload schema (guards saved data, LLM output and API input)", () => {
   it("accepts the example workload", () => {
     expect(workloadSchema.safeParse(EXAMPLE_WORKLOAD).success).toBe(true);
   });
