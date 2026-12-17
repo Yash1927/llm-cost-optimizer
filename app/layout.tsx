@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Archivo, IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
-import { SITE } from "@/lib/site";
+import { SITE, siteUrl } from "@/lib/site";
 import "./globals.css";
 
 // Headings: Archivo, set slightly condensed. Text: Instrument Sans. Every number: IBM Plex Mono,
@@ -9,10 +9,15 @@ const display = Archivo({ variable: "--font-archivo", subsets: ["latin"], axes: 
 const sans = Instrument_Sans({ variable: "--font-instrument", subsets: ["latin"] });
 const mono = IBM_Plex_Mono({ variable: "--font-plex-mono", subsets: ["latin"], weight: ["400", "500"] });
 
+const description =
+  "Describe your LLM workload and get a line-by-line plan to cut the bill: cheaper models, caching, batch and routing, with every price linked to its source. Free, no sign-up.";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl()),
   title: `${SITE.name}: find the waste in your LLM bill`,
-  description:
-    "Describe your LLM workload and get a line-by-line plan to cut the bill: cheaper models, caching, batch and routing, with every price linked to its source. Free, no sign-up.",
+  description,
+  openGraph: { title: `${SITE.name}: find the waste in your LLM bill`, description, siteName: SITE.name, type: "website" },
+  twitter: { card: "summary_large_image", title: `${SITE.name}: find the waste in your LLM bill`, description },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

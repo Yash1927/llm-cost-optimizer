@@ -1,16 +1,18 @@
 // The savings plan, on the dark surface: the yearly saving as the hero number, the bill line by line,
 // what Meterline would add, where the savings come from, and every workload on its own.
 
+import Link from "next/link";
 import { SectionHeading } from "@/components/site/SectionHeading";
-import { container, linkDark } from "@/components/ui/styles";
+import { button, container, linkDark } from "@/components/ui/styles";
 import { CATALOG_VERSION } from "@/lib/catalog/models";
 import { METERLINE_DISCOUNT, ROUTING_EASY_SHARE } from "@/lib/engine/constants";
-import type { WorkloadResult } from "@/lib/engine/types";
+import type { WorkloadLine, WorkloadResult } from "@/lib/engine/types";
 import { percent, usd } from "@/lib/format";
 import { SITE } from "@/lib/site";
 import { CountUp } from "./CountUp";
 import { BillReceipt, ReceiptRow } from "./Receipt";
 import { SavingsChart } from "./SavingsChart";
+import { SaveReport } from "./SaveReport";
 import { WorkloadResult as WorkloadResultCard } from "./WorkloadResult";
 
 const checkedOn = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(
@@ -70,7 +72,15 @@ function LeanCard({ result }: { result: WorkloadResult }) {
   );
 }
 
-export function Results({ result }: { result: WorkloadResult }) {
+interface ResultsProps {
+  result: WorkloadResult;
+  /** The workload behind the result, needed to save or share it. Leave out on a shared report page. */
+  lines?: WorkloadLine[];
+  /** Shown on someone else's shared link: no save panel, and an invitation to check your own bill. */
+  shared?: boolean;
+}
+
+export function Results({ result, lines, shared }: ResultsProps) {
   const { totals } = result;
   const share = totals.current > 0 ? result.monthlySaving / totals.current : 0;
 
@@ -80,8 +90,8 @@ export function Results({ result }: { result: WorkloadResult }) {
         <SectionHeading
           id="statement-title"
           tone="dark"
-          kicker="Step 2 · Your savings plan"
-          title="Here is what you could save."
+          kicker={shared ? "Shared savings report" : "Step 2 · Your savings plan"}
+          title={shared ? "Here is what this team could save." : "Here is what you could save."}
           text={
             <>
               Prices checked {checkedOn} from official pages.{" "}
@@ -130,6 +140,20 @@ export function Results({ result }: { result: WorkloadResult }) {
         </div>
 
         {result.verdict === "low" ? <LeanCard result={result} /> : <MeterlineCard result={result} />}
+
+        {lines && !shared && <SaveReport lines={lines} result={result} />}
+
+        {shared && (
+          <div className="flex flex-col items-start justify-between gap-4 rounded-3xl bg-lime p-6 text-night sm:flex-row sm:items-center sm:p-8">
+            <div>
+              <h3 className="font-display text-[28px] leading-tight font-extrabold tracking-[-0.02em] font-stretch-condensed">What would your team save?</h3>
+              <p className="mt-1 text-[15px] text-night/75">Free, no sign-up, about two minutes.</p>
+            </div>
+            <Link href="/#workload" className={`${button.dark} shrink-0`}>
+              Check my bill <span aria-hidden>→</span>
+            </Link>
+          </div>
+        )}
 
         <div className={`${card} p-6 sm:p-8`}>
           <h3 className="font-display text-[26px] font-extrabold tracking-[-0.02em] font-stretch-condensed">Where the savings come from</h3>
