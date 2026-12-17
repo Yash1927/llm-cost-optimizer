@@ -4,19 +4,22 @@
 // The cost engine is plain TypeScript, so results are worked out in the browser and stay in step
 // with the form once shown.
 
-import { useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRef, useState } from "react";
 import { IntakeBox } from "@/components/intake/IntakeBox";
-import { Results } from "@/components/results/Results";
 import { SectionHeading } from "@/components/site/SectionHeading";
 import { button } from "@/components/ui/styles";
-import { analyzeWorkload } from "@/lib/engine/analyze";
 import type { WorkloadLine } from "@/lib/engine/types";
-import { usd } from "@/lib/format";
 import type { InferableField, IntakeResult } from "@/lib/intake/schema";
 import { newLine } from "@/lib/workload/defaults";
 import { LIMITS } from "@/lib/workload/schema";
 import { setWorkload, useWorkload } from "@/lib/workload/store";
 import { WorkloadCard } from "./WorkloadCard";
+
+/** The engine and results UI load only when someone asks for results, which keeps the first page load light. */
+const LiveResults = dynamic(() => import("@/components/results/LiveResults"), {
+  loading: () => <p className="bg-night py-24 text-center text-[15px] text-ash">Working out your savings…</p>,
+});
 
 const isExample = (lines: WorkloadLine[]) => lines.every((line) => line.id.startsWith("example-"));
 
@@ -27,7 +30,6 @@ export function Estimator() {
   const resultsRef = useRef<HTMLDivElement>(null);
   // Fields the AI helper filled in, per line, until the person edits them.
   const [estimates, setEstimates] = useState<Record<string, InferableField[]>>({});
-  const result = useMemo(() => (asOf ? analyzeWorkload(lines, asOf) : null), [lines, asOf]);
 
   const update = (next: WorkloadLine) => {
     const previous = lines.find((line) => line.id === next.id);
@@ -128,10 +130,10 @@ export function Estimator() {
 
       {/* Screen readers hear one short line when results change, not the whole page on every keystroke. */}
       <p className="sr-only" aria-live="polite">
-        {result ? `Results updated. You could save ${usd(result.annualSaving)} a year.` : ""}
+        {asOf ? "Your savings plan is ready below. It updates as you change the cards." : ""}
       </p>
       <div ref={resultsRef} className="scroll-mt-0">
-        {result && <Results result={result} lines={lines} />}
+        {asOf && <LiveResults lines={lines} asOf={asOf} />}
       </div>
     </>
   );

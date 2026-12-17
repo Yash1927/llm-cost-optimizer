@@ -20,7 +20,7 @@ export function Hero() {
       <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-night to-transparent" />
 
       <div className={`${container} relative grid items-center gap-14 pt-32 pb-20 sm:pt-40 lg:grid-cols-[1.1fr_1fr] lg:pb-28`}>
-        <div className="animate-rise">
+        <div>
           <p className="inline-flex items-center gap-2 rounded-full border border-night-line bg-night-2/80 px-3.5 py-1.5 text-[13px] text-ash">
             <span aria-hidden className="animate-pulse-dot size-1.5 rounded-full bg-lime" />
             Free tool by Meterline · No sign-up

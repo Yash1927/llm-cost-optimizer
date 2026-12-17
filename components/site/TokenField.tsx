@@ -18,7 +18,9 @@ export function TokenField() {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Phones and people who prefer less motion get no animation: it would cost battery and slow the first load.
+    const skip = window.matchMedia("(prefers-reduced-motion: reduce), (max-width: 767px)").matches;
+    if (skip) return;
     const fontFamily = getComputedStyle(document.documentElement).getPropertyValue("--font-plex-mono") || "monospace";
     let cols = 0;
     let rows = 0;
@@ -67,7 +69,7 @@ export function TokenField() {
     };
 
     const start = () => {
-      if (reduceMotion || document.hidden) return;
+      if (document.hidden) return;
       running = true;
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(loop);
@@ -77,10 +79,15 @@ export function TokenField() {
       cancelAnimationFrame(frame);
     };
 
-    resize();
-    draw(0);
-    const observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : stop()));
-    observer.observe(canvas);
+    // Start only once the page is idle, so the animation never competes with the first paint or hydration.
+    let observer: IntersectionObserver | null = null;
+    const begin = () => {
+      resize();
+      draw(performance.now());
+      observer = new IntersectionObserver(([entry]) => (entry.isIntersecting ? start() : stop()));
+      observer.observe(canvas);
+    };
+    const idle = window.requestIdleCallback ? window.requestIdleCallback(begin, { timeout: 2500 }) : window.setTimeout(begin, 1500);
     const onVisibility = () => (document.hidden ? stop() : start());
     const onResize = () => {
       resize();
@@ -91,7 +98,9 @@ export function TokenField() {
 
     return () => {
       stop();
-      observer.disconnect();
+      if (window.cancelIdleCallback) window.cancelIdleCallback(idle);
+      else window.clearTimeout(idle);
+      observer?.disconnect();
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("resize", onResize);
     };
