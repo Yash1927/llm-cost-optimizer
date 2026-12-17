@@ -30,8 +30,14 @@ export const extractedLineSchema = z.object({
   quality: z.enum(QUALITY_REQUIREMENTS).nullable(),
   prefixShare: share.nullable(),
   waitShare: share.nullable(),
-  /** Fields the model estimated rather than read from the text. */
-  inferred: z.array(z.enum(INFERABLE_FIELDS)).max(INFERABLE_FIELDS.length),
+  /**
+   * Fields the model estimated rather than read from the text. This list only decides which values get an
+   * "AI estimate" badge, so names we don't know (the model once listed "label") are dropped, not fatal.
+   */
+  inferred: z
+    .array(z.string().max(40))
+    .max(20)
+    .transform((names) => names.filter((name): name is InferableField => (INFERABLE_FIELDS as readonly string[]).includes(name))),
 });
 
 export const extractionSchema = z.object({

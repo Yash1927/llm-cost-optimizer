@@ -85,6 +85,12 @@ describe("LLM output validation", () => {
     expect(toWorkload(parsed, () => "x").lines[0].inputTokens).toBe(3000);
   });
 
+  it("drops unknown names from the estimated-fields list instead of rejecting a good answer", () => {
+    // Real failure from testing intake v1 with gpt-4o-mini: the model listed a field we don't track, and the whole answer was thrown away.
+    const parsed = extractionSchema.parse({ lines: [{ ...GOOD_LINE, inferred: ["label", "inputTokens", "confidence"] }] });
+    expect(parsed.lines[0].inferred).toEqual(["inputTokens"]);
+  });
+
   it("reports a timeout instead of hanging", async () => {
     const outcome = await runIntake(TEXT, "1.2.3.4", deps({ fetchImpl: fakeFetch("{}", { delayMs: 60_000 }), config: { ...CONFIG } }));
     expect(outcome).toMatchObject({ ok: false, code: "timeout" });
@@ -95,6 +101,17 @@ describe("guards", () => {
   it("works with the AI switched off", async () => {
     expect(llmConfigFromEnv({})).toBeNull();
     expect(await runIntake(TEXT, "1.2.3.4", deps({ config: null }))).toMatchObject({ ok: false, code: "ai_off" });
+  });
+
+  it("fails closed: if the rate limit or budget cannot be checked, the model is never called", async () => {
+    let called = false;
+    const brokenStore = { add: async () => Promise.reject(new Error("database unreachable")) };
+    const spyFetch = (async () => {
+      called = true;
+      return new Response("{}");
+    }) as unknown as typeof fetch;
+    expect(await runIntake(TEXT, "1.2.3.4", deps({ store: brokenStore, fetchImpl: spyFetch }))).toMatchObject({ ok: false, code: "upstream" });
+    expect(called).toBe(false);
   });
 
   it("rejects descriptions that are too short or too long", async () => {

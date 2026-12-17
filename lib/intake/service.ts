@@ -53,11 +53,16 @@ export async function runIntake(text: unknown, ip: string, deps: IntakeDeps): Pr
   if (description.length < MIN_DESCRIPTION_CHARS || description.length > MAX_DESCRIPTION_CHARS) return fail("bad_input");
 
   const now = deps.now?.() ?? Date.now();
-  const limit = await checkRateLimit(deps.store, "intake", hashIp(ip, deps.ipSalt), INTAKE_LIMITS, now);
-  if (!limit.allowed) return fail("rate_limited", limit.retryAfter);
-
   const reserved = worstCaseCostUsd(deps.config, description);
-  if (!(await reserveSpend(deps.store, reserved, deps.config.dailyCapUsd, now))) return fail("cap_reached");
+  try {
+    const limit = await checkRateLimit(deps.store, "intake", hashIp(ip, deps.ipSalt), INTAKE_LIMITS, now);
+    if (!limit.allowed) return fail("rate_limited", limit.retryAfter);
+    if (!(await reserveSpend(deps.store, reserved, deps.config.dailyCapUsd, now))) return fail("cap_reached");
+  } catch (error) {
+    // Fail closed: if we cannot check the rate limit or the budget, we do not call the model.
+    console.error("intake: counter store unavailable", error);
+    return fail("upstream");
+  }
 
   let reply;
   try {
@@ -68,9 +73,14 @@ export async function runIntake(text: unknown, ip: string, deps: IntakeDeps): Pr
     return fail("upstream");
   }
 
-  await settleSpend(deps.store, reserved, costUsd(deps.config, reply.inputTokens, reply.outputTokens), now);
+  // If settling fails, the worst-case reservation simply stays counted, which only makes the cap stricter.
+  await settleSpend(deps.store, reserved, costUsd(deps.config, reply.inputTokens, reply.outputTokens), now).catch(() => undefined);
 
   const parsed = extractionSchema.safeParse(reply.data);
-  if (!parsed.success) return fail("invalid_output");
+  if (!parsed.success) {
+    // Log which fields failed (paths and rule only, never the visitor's text) so prompt problems show up in the logs.
+    console.warn("intake: answer failed the schema", parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`));
+    return fail("invalid_output");
+  }
   return { ok: true, result: toWorkload(parsed.data, deps.makeId) };
 }
