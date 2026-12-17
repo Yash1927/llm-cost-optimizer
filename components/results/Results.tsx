@@ -26,7 +26,7 @@ function Stat({ label, value, accent }: { label: string; value: number; accent?:
     <div className="rounded-2xl border border-night-line bg-night-3/60 px-3 py-3 sm:px-4 sm:py-3.5">
       <p className="text-[12px] text-ash-dim">{label}</p>
       <p className={`mt-1 font-mono text-[15px] font-medium tabular-nums sm:text-[20px] ${accent ? "text-lime" : "text-snow"}`}>
-        <CountUp value={value} format={usd} />
+        <CountUp value={value} />
       </p>
     </div>
   );
@@ -108,7 +108,7 @@ export function Results({ result, lines, shared }: ResultsProps) {
             <div>
               <p className="text-[15px] text-ash">You could save</p>
               <p className="mt-1 font-display text-[64px] leading-[0.95] font-extrabold tracking-[-0.035em] text-lime font-stretch-condensed sm:text-[96px]">
-                <CountUp value={result.annualSaving} format={usd} />
+                <CountUp value={result.annualSaving} />
               </p>
               <p className="mt-2 text-[17px] text-ash">
                 a year: {usd(result.monthlySaving)} off your {usd(totals.current)} monthly bill ({percent(share)} less).

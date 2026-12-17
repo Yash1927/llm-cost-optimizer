@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { usd } from "@/lib/format";
 
 interface CountUpProps {
   value: number;
@@ -30,16 +31,16 @@ export function CountUp({ value, durationMs = 900 }: CountUpProps) {
       const progress = Math.min(1, (now - start) / durationMs);
       const eased = 1 - (1 - progress) ** 3;
       shown.current = from + (value - from) * eased;
-      node.nodeValue = format(shown.current);
+      node.nodeValue = usd(shown.current);
       if (progress < 1) frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
     return () => {
       cancelAnimationFrame(frame);
       shown.current = value;
-      node.nodeValue = format(value);
+      node.nodeValue = usd(value);
     };
   }, [value, durationMs]);
 
-  return <span ref={ref}>{format(value)}</span>;
+  return <span ref={ref}>{usd(value)}</span>;
 }
