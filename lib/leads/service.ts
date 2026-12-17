@@ -27,16 +27,30 @@ export type ServiceOutcome<T> = { ok: true; data: T } | { ok: false; status: num
 
 const SAVING_OFF = "Saving reports is not set up on this copy of the site yet. Your results above are still correct.";
 
+const UNAVAILABLE = "Saving is not available right now. Your results above are still correct; try again in a minute.";
+
+/** Database or network trouble becomes a clear 503 instead of a crash. */
+async function guarded<T>(work: () => Promise<ServiceOutcome<T>>): Promise<ServiceOutcome<T>> {
+  try {
+    return await work();
+  } catch (error) {
+    console.error("reports/leads: database unavailable", error);
+    return { ok: false, status: 503, message: UNAVAILABLE };
+  }
+}
+
 export async function createReport(body: unknown, ip: string, deps: ServiceDeps): Promise<ServiceOutcome<{ id: string; url: string }>> {
   const parsed = workloadSchema.safeParse((body as { lines?: unknown } | null)?.lines);
   if (!parsed.success) return { ok: false, status: 400, message: "That workload is not valid. Check the cards and try again." };
   if (!deps.sql) return { ok: false, status: 503, message: SAVING_OFF };
 
-  const limit = await checkRateLimit(deps.store, "report", hashIp(ip, deps.ipSalt), REPORT_LIMITS);
-  if (!limit.allowed) return { ok: false, status: 429, message: "You have saved a lot of reports in a short time. Try again in a few minutes." };
-
-  const id = await saveReport(deps.sql, parsed.data, deps.today);
-  return { ok: true, data: { id, url: `${deps.siteUrl}${reportPath(id)}` } };
+  const sql = deps.sql;
+  return guarded(async () => {
+    const limit = await checkRateLimit(deps.store, "report", hashIp(ip, deps.ipSalt), REPORT_LIMITS);
+    if (!limit.allowed) return { ok: false, status: 429, message: "You have saved a lot of reports in a short time. Try again in a few minutes." };
+    const id = await saveReport(sql, parsed.data, deps.today);
+    return { ok: true, data: { id, url: `${deps.siteUrl}${reportPath(id)}` } };
+  });
 }
 
 export async function submitLead(body: unknown, ip: string, deps: ServiceDeps): Promise<ServiceOutcome<{ emailed: boolean }>> {
@@ -48,27 +62,30 @@ export async function submitLead(body: unknown, ip: string, deps: ServiceDeps): 
   if (lead.website) return { ok: true, data: { emailed: false } };
   if (!deps.sql) return { ok: false, status: 503, message: SAVING_OFF };
 
-  const ipHash = hashIp(ip, deps.ipSalt);
-  const limit = await checkRateLimit(deps.store, "lead", ipHash, LEAD_LIMITS);
-  if (!limit.allowed) return { ok: false, status: 429, message: "Too many requests from your network. Try again in a few minutes." };
+  const sql = deps.sql;
+  return guarded(async () => {
+    const ipHash = hashIp(ip, deps.ipSalt);
+    const limit = await checkRateLimit(deps.store, "lead", ipHash, LEAD_LIMITS);
+    if (!limit.allowed) return { ok: false, status: 429, message: "Too many requests from your network. Try again in a few minutes." };
 
-  const report = await findReport(deps.sql, lead.reportId);
-  if (!report) return { ok: false, status: 404, message: "We could not find that report. Save it again and retry." };
+    const report = await findReport(sql, lead.reportId);
+    if (!report) return { ok: false, status: 404, message: "We could not find that report. Save it again and retry." };
 
-  await deps.sql`
-    insert into leads (report_id, email, company, role, spend_band, intent, wants_call, ip_hash)
-    values (${report.id}, ${lead.email}, ${lead.company ?? null}, ${lead.role ?? null}, ${lead.spendBand ?? null},
-            ${lead.intent}, ${lead.wantsCall}, ${ipHash})`;
+    await sql`
+      insert into leads (report_id, email, company, role, spend_band, intent, wants_call, ip_hash)
+      values (${report.id}, ${lead.email}, ${lead.company ?? null}, ${lead.role ?? null}, ${lead.spendBand ?? null},
+              ${lead.intent}, ${lead.wantsCall}, ${ipHash})`;
 
-  const result = analyzeWorkload(report.lines, report.pricesAsOf);
-  const emailed = await deps.sendEmail({
-    to: lead.email,
-    reportUrl: `${deps.siteUrl}${reportPath(report.id)}`,
-    annualSaving: result.annualSaving,
-    currentMonthly: result.totals.current,
-    optimisedMonthly: result.totals.afterWait,
-    wantsCall: lead.wantsCall,
-    intent: lead.intent,
+    const result = analyzeWorkload(report.lines, report.pricesAsOf);
+    const emailed = await deps.sendEmail({
+      to: lead.email,
+      reportUrl: `${deps.siteUrl}${reportPath(report.id)}`,
+      annualSaving: result.annualSaving,
+      currentMonthly: result.totals.current,
+      optimisedMonthly: result.totals.afterWait,
+      wantsCall: lead.wantsCall,
+      intent: lead.intent,
+    });
+    return { ok: true, data: { emailed } };
   });
-  return { ok: true, data: { emailed } };
 }

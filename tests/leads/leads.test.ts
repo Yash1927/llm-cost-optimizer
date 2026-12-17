@@ -54,6 +54,14 @@ describe("saving reports", () => {
   });
 });
 
+describe("when the database is unreachable", () => {
+  it("answers with a clear 503 instead of crashing", async () => {
+    const down = (async () => Promise.reject(new Error("fetch failed"))) as unknown as Sql;
+    const outcome = await createReport({ lines: EXAMPLE_WORKLOAD }, "1.2.3.4", { ...deps(down), store: { add: async () => 1 } });
+    expect(outcome).toMatchObject({ ok: false, status: 503 });
+  });
+});
+
 describe("lead capture", () => {
   it("stores the lead, keeps it out of the public report and emails the report link", async () => {
     const db = fakeDatabase();
