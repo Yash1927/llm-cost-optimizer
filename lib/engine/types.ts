@@ -17,6 +17,11 @@ export interface WorkloadLine {
   prefixShare: number;
   /** Share of requests that can wait up to 24 hours, 0 to 1. */
   waitShare: number;
+  /**
+   * The team already uses prompt caching. Today's bill then includes the cache discount, every later step
+   * is compared with caching on, and no caching saving is counted (it is already being made).
+   */
+  alreadyCaching: boolean;
   /** Only suggest models from the provider the line uses today. */
   keepProvider: boolean;
   /** Allow sending easy requests to a small model. */

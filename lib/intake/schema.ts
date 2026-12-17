@@ -84,6 +84,7 @@ export function toWorkload(extraction: Extraction, makeId: () => string): Intake
       quality: pick("quality", item.quality, INTAKE_DEFAULTS.quality),
       prefixShare: pick("prefixShare", item.prefixShare, INTAKE_DEFAULTS.prefixShare),
       waitShare: pick("waitShare", item.waitShare, INTAKE_DEFAULTS.waitShare),
+      alreadyCaching: false,
       keepProvider: false,
       allowRouting: true,
     };

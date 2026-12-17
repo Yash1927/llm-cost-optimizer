@@ -28,6 +28,11 @@ interface Plan {
 }
 
 /** Cost of running a line on `chosen`, with routing, caching and waiting applied in order. */
+/** What a line costs before our changes: list price, or list price with caching if the team already caches. */
+function costToday(line: WorkloadLine, requests: number, prices: ReturnType<typeof pricesOn>): number {
+  return line.alreadyCaching ? costWithCaching(line, requests, prices) : baseCost(line, requests, prices);
+}
+
 function planFor(line: WorkloadLine, chosen: ModelEntry, asOf: string): Plan {
   const routedTo = pickRoutingTarget(line, chosen, asOf);
   const slices = splitTraffic(line, chosen, routedTo);
@@ -40,12 +45,13 @@ function planFor(line: WorkloadLine, chosen: ModelEntry, asOf: string): Plan {
     const prices = pricesOn(model, asOf);
     const normal = baseCost(line, slice.requests, prices);
     const cached = costWithCaching(line, slice.requests, prices);
-    afterRouting += normal;
+    // Already caching: caching is part of the starting point, so it is not counted as a saving here.
+    afterRouting += line.alreadyCaching ? cached : normal;
     afterCaching += cached;
     afterWait += costWithWaiting(line, model, normal, cached);
   }
 
-  const afterModel = baseCost(line, line.requestsPerMonth, pricesOn(chosen, asOf));
+  const afterModel = costToday(line, line.requestsPerMonth, pricesOn(chosen, asOf));
   const withMeterline = afterWait * (1 - METERLINE_DISCOUNT);
   return { steps: { afterModel, afterRouting, afterCaching, afterWait, withMeterline }, routedTo };
 }
@@ -121,7 +127,7 @@ export function analyzeLine(line: WorkloadLine, asOf: string): LineResult {
   const best = planned.reduce((a, b) => (b.plan.steps.afterWait < a.plan.steps.afterWait - 1e-9 ? b : a));
   const { steps: planStepsOfBest, routedTo } = best.plan;
 
-  const steps: CostSteps = { current: baseCost(line, line.requestsPerMonth, pricesOn(current, asOf)), ...planStepsOfBest };
+  const steps: CostSteps = { current: costToday(line, line.requestsPerMonth, pricesOn(current, asOf)), ...planStepsOfBest };
   const partial = {
     line,
     chosenModelId: best.model.id,

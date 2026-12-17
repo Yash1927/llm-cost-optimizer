@@ -29,6 +29,8 @@ export const workloadLineSchema = z.object({
   quality: z.enum(QUALITY_REQUIREMENTS),
   prefixShare: share,
   waitShare: share,
+  // Older saved forms don't have this field: treat them as not caching yet rather than discarding them.
+  alreadyCaching: z.boolean().default(false),
   keepProvider: z.boolean(),
   allowRouting: z.boolean(),
 }) satisfies z.ZodType<WorkloadLine>;

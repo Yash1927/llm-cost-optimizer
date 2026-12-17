@@ -4,7 +4,7 @@ import { TASK_TYPES } from "../../lib/catalog/tasks";
 import { tierOf } from "../../lib/catalog/tiers";
 import { analyzeLine, analyzeWorkload } from "../../lib/engine/analyze";
 import { ROUTING_EASY_SHARE } from "../../lib/engine/constants";
-import { costWithCaching } from "../../lib/engine/levers/caching";
+import { cacheWrites, costWithCaching } from "../../lib/engine/levers/caching";
 import { waitDiscount } from "../../lib/engine/levers/wait";
 import { evenTrafficFactor, pricesOn } from "../../lib/engine/prices";
 import { LEVERS, type WorkloadLine } from "../../lib/engine/types";
@@ -204,5 +204,29 @@ describe("quality bar", () => {
     const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task: "chat" }), TODAY);
     const lower = result.options.find((option) => option.tier === "strong");
     expect(lower?.tradeOff).toContain("test it on real traffic first");
+  });
+});
+
+describe("caching when traffic comes in bursts, and teams that already cache", () => {
+  it("counts a cache write only when the cache has gone cold", () => {
+    // TalkMate's Maya: about 1,100 replies a month with a 60-minute cache. Writing once an hour all month
+    // would be 720 writes; requests arriving at random find the cache cold far less often.
+    // 1,111 × e^(−1,111 / 43,200 minutes × 60) ≈ 237 cold starts in a 30-day month, against 720 the old way.
+    expect(cacheWrites(1111, 60)).toBeCloseTo(1111 * Math.exp((-1111 / 43_200) * 60), 6);
+    expect(cacheWrites(1111, 60)).toBeLessThan(250);
+    // Very low volume: almost every request finds the cache cold.
+    expect(cacheWrites(10, 60)).toBeGreaterThan(9.8);
+    // Heavy, steady traffic keeps the cache warm, but there is always at least one write.
+    expect(cacheWrites(10_000_000, 5)).toBe(1);
+  });
+
+  it("puts an existing cache discount in today's bill and counts no caching saving", () => {
+    const fresh = analyzeLine(makeLine({ modelId: "deepseek/deepseek-flash", inputTokens: 2588, outputTokens: 103, prefixShare: 0.95 }), TODAY);
+    const cached = analyzeLine(makeLine({ modelId: "deepseek/deepseek-flash", inputTokens: 2588, outputTokens: 103, prefixShare: 0.95, alreadyCaching: true }), TODAY);
+    expect(cached.steps.current).toBeCloseTo(fresh.steps.afterCaching, 9);
+    expect(cached.savings.caching).toBeCloseTo(0, 9);
+    for (const lever of LEVERS) expect(cached.savings[lever]).toBeGreaterThanOrEqual(-1e-9);
+    const sum = LEVERS.reduce((total, lever) => total + cached.savings[lever], 0);
+    expect(sum).toBeCloseTo(cached.steps.current - cached.steps.afterWait, 9);
   });
 });

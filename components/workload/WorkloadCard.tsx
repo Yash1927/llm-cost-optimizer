@@ -35,7 +35,7 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove, estim
   const set = <K extends keyof WorkloadLine>(key: K, value: WorkloadLine[K]) => onChange({ ...line, [key]: value });
   const fallbackName = `Workload ${index + 1}`;
   const provider = PROVIDER_NAMES[getModel(line.modelId).provider];
-  const tuning = `${short(line.inputTokens)} in · ${short(line.outputTokens)} out · ${percent(line.prefixShare)} repeated · ${percent(line.waitShare)} can wait`;
+  const tuning = `${short(line.inputTokens)} in · ${short(line.outputTokens)} out · ${percent(line.prefixShare)} repeated${line.alreadyCaching ? " (cached)" : ""} · ${percent(line.waitShare)} can wait`;
 
   return (
     <fieldset className="animate-rise overflow-hidden rounded-3xl border border-line bg-card shadow-[0_1px_2px_rgb(13_15_12/0.04),0_12px_32px_-16px_rgb(13_15_12/0.12)]">
@@ -130,6 +130,12 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove, estim
               <ShareSlider estimated={isEstimate("waitShare")} title="Can wait up to 24 hours" hint="Nightly jobs and reports. These can run at batch prices." value={line.waitShare} onChange={(s) => set("waitShare", s)} />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
+              <SwitchField
+                title="We already cache this prompt"
+                hint="Today's bill then includes your cache discount, and no caching saving is counted."
+                checked={line.alreadyCaching}
+                onChange={(on) => set("alreadyCaching", on)}
+              />
               <SwitchField
                 title="Send easy requests to a small model"
                 hint={`We assume ${percent(ROUTING_EASY_SHARE)} are easy (RouteLLM study).`}

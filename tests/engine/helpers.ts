@@ -12,6 +12,7 @@ export function makeLine(overrides: Partial<WorkloadLine> = {}): WorkloadLine {
     quality: "good-enough",
     prefixShare: 0,
     waitShare: 0,
+    alreadyCaching: false,
     keepProvider: false,
     allowRouting: false,
     ...overrides,

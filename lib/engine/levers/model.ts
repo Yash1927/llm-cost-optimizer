@@ -7,6 +7,7 @@ import type { ModelEntry } from "../../catalog/types";
 import { pricesOn } from "../prices";
 import type { WorkloadLine } from "../types";
 import { baseCost } from "./base";
+import { costWithCaching } from "./caching";
 
 /** Models that meet the line's quality requirement for its task (and its provider, if the user asked). */
 export function eligibleModels(line: WorkloadLine): ModelEntry[] {
@@ -27,7 +28,11 @@ export function eligibleModels(line: WorkloadLine): ModelEntry[] {
  */
 export function modelCandidates(line: WorkloadLine, asOf: string): ModelEntry[] {
   const current = getModel(line.modelId);
-  const costOf = (model: ModelEntry) => baseCost(line, line.requestsPerMonth, pricesOn(model, asOf));
+  // A team that already caches is compared with caching on both sides, so the model step stays like for like.
+  const costOf = (model: ModelEntry) => {
+    const prices = pricesOn(model, asOf);
+    return line.alreadyCaching ? costWithCaching(line, line.requestsPerMonth, prices) : baseCost(line, line.requestsPerMonth, prices);
+  };
   const limit = costOf(current);
   return [current, ...eligibleModels(line).filter((m) => m.id !== current.id && costOf(m) <= limit)];
 }

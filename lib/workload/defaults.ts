@@ -35,6 +35,7 @@ export function newLine(id: string): WorkloadLine {
     quality: "good-enough",
     prefixShare: 0.3,
     waitShare: 0,
+    alreadyCaching: false,
     keepProvider: false,
     allowRouting: true,
   };
@@ -55,6 +56,7 @@ export const EXAMPLE_WORKLOAD: WorkloadLine[] = [
     quality: "frontier",
     prefixShare: 0.6,
     waitShare: 0,
+    alreadyCaching: false,
     keepProvider: false,
     allowRouting: true,
   },
@@ -68,6 +70,7 @@ export const EXAMPLE_WORKLOAD: WorkloadLine[] = [
     quality: "good-enough",
     prefixShare: 0.2,
     waitShare: 1,
+    alreadyCaching: false,
     keepProvider: true,
     allowRouting: false,
   },
