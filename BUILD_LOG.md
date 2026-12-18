@@ -15,3 +15,11 @@
 **Stuck on:** Task-specific benchmarks (SWE-bench, BFCL, Aider) do not list most of these models yet, so tiers rest on one overall index plus LMArena as a cross-check. The limits are written in MODEL_TIERS.md. Still lining up the three customer conversations.
 **Tomorrow:** Deploy to Vercel with the Neon database, Resend and an AI key with a provider-side credit limit; test the intake with real, messy descriptions and write up what broke; hold the three customer conversations; record the demo video.
 **Assumptions:** Google's implicit cache lives 60 minutes (Google only promises best effort up to 24 hours). Mistral's cache lives 5 minutes, and Groq caches prompts from 1,024 tokens, because neither page says. 30% of requests are easy enough to route to a small model, from the RouteLLM paper (arxiv.org/abs/2406.18665). DeepSeek traffic is spread evenly over the week.
+
+
+## Day 3 — 2026-12-18
+**Hours worked:** 5
+**Shipped today:** Put TokenTrim live on Vercel. Added the environment variables for Neon, Resend and the OpenAI key for the AI helper, and kept the server code in Singapore so it sits next to the database instead of calling it from the US. Then tried the whole flow on the live site like a first-time visitor: described a workload in plain English, checked the cards it filled, looked at the savings, made a share link and opened it in another browser to see the public report and its preview image.
+**Learned:** The "database not set up" error I kept seeing at home was never the code. My internet provider's DNS refuses to look up neon.tech, while Vercel's servers find it fine. Checking the same thing from a second network would have saved me an hour.
+**Stuck on:** Emails only reach my own inbox for now, because Resend's test sender can't email other people. Sending to visitors needs a verified domain. Also still lining up the three customer conversations.
+**Tomorrow:** Run Lighthouse on the live URL and put the URL in the README. Hold the first customer conversations and fix whatever they show me. Rewrite the retro in my own words.
