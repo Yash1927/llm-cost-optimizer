@@ -92,6 +92,14 @@ describe("LLM output validation", () => {
     expect(inferred.x).toContain("requestsPerMonth");
   });
 
+  it("keeps a request count the visitor gave even when a token total is also given", () => {
+    // Real failure: "50k tokens daily ... 1 request daily" came out as 37 requests a month instead of 30.
+    const parsed = extractionSchema.parse({
+      lines: [{ ...GOOD_LINE, requestsPerMonth: 30, inputTokens: 50_000, outputTokens: 800, totalTokensPerMonth: 1_500_000 }],
+    });
+    expect(toWorkload(parsed, () => "x").lines[0].requestsPerMonth).toBe(30);
+  });
+
   it("accepts numbers written as strings and rounds counts", () => {
     const parsed = extractionSchema.parse({ lines: [{ ...GOOD_LINE, requestsPerMonth: "40000", inputTokens: 2999.6 }] });
     expect(parsed.lines[0].requestsPerMonth).toBe(40000);

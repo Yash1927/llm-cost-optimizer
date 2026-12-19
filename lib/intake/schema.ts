@@ -81,11 +81,11 @@ export function toWorkload(extraction: Extraction, makeId: () => string): Intake
     const inputTokens = pick("inputTokens", item.inputTokens, tokens.inputTokens);
     const outputTokens = pick("outputTokens", item.outputTokens, tokens.outputTokens);
 
-    // A total ("50k tokens a day") beats a guessed request count.
+    // A request count the visitor gave always wins. A total ("50k tokens a day") is only used when no count was given.
     let requestsPerMonth: number;
-    if (item.totalTokensPerMonth) {
+    if (item.requestsPerMonth === null && item.totalTokensPerMonth) {
       requestsPerMonth = Math.min(LIMITS.requestsPerMonth, Math.max(1, Math.round(item.totalTokensPerMonth / (inputTokens + outputTokens))));
-      if (item.requestsPerMonth === null) guessed.add("requestsPerMonth");
+      guessed.add("requestsPerMonth");
     } else {
       requestsPerMonth = pick("requestsPerMonth", item.requestsPerMonth, INTAKE_DEFAULTS.requestsPerMonth);
     }
