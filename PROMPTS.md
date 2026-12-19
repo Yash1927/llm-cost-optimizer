@@ -10,7 +10,7 @@ Prompt version: **intake-v2 (2026-12-17)**
 
 - Endpoint: `POST /api/intake` (server only; the API key never reaches the browser).
 - Any OpenAI-compatible chat API, chosen with `LLM_BASE_URL`, `LLM_MODEL` and `LLM_API_KEY`.
-- `temperature: 0`, `response_format: {"type": "json_object"}`, at most 900 output tokens, 8 second timeout.
+- `temperature: 0`, `response_format: {"type": "json_object"}`, at most 4000 output tokens, 8 second timeout.
 
 ## System prompt
 
@@ -112,4 +112,4 @@ The visitor's text, trimmed and wrapped in tags so it reads as data:
 
 - Input: 10 to 2,000 characters.
 - Rate limit per hashed IP: 5 calls per 10 minutes and 20 per day.
-- Daily spend cap: `LLM_DAILY_CAP_USD` (default $2), never more than $5 whatever the setting. Before each call the worst-case cost (prompt plus input at 3 characters per token, plus 900 output tokens) is reserved against today's total; after the call the reservation is replaced with the real cost from the API's usage numbers. When the next call could pass the cap, the endpoint answers `cap_reached` and the visitor fills in the cards by hand. The rest of the site keeps working.
+- Daily spend cap: `LLM_DAILY_CAP_USD` (default $2), never more than $5 whatever the setting. Before each call the worst-case cost (prompt plus input at 3 characters per token, plus 4000 output tokens) is reserved against today's total; after the call the reservation is replaced with the real cost from the API's usage numbers. When the next call could pass the cap, the endpoint answers `cap_reached` and the visitor fills in the cards by hand. The rest of the site keeps working.

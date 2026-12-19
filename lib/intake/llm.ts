@@ -4,7 +4,7 @@
 import { SYSTEM_PROMPT, userPrompt } from "./prompt";
 
 export const LLM_TIMEOUT_MS = 8_000;
-export const LLM_MAX_OUTPUT_TOKENS = 900;
+export const LLM_MAX_OUTPUT_TOKENS = 4000;
 /** The brief's limit is $5 a day. We default lower and never allow more than this, whatever the env says. */
 export const HARD_DAILY_CAP_USD = 5;
 
@@ -64,8 +64,8 @@ export async function callIntakeModel(config: LlmConfig, description: string, fe
       headers: { "content-type": "application/json", authorization: `Bearer ${config.apiKey}` },
       body: JSON.stringify({
         model: config.model,
-        temperature: 0,
-        max_tokens: LLM_MAX_OUTPUT_TOKENS,
+        // Newer OpenAI models reject temperature and max_tokens; max_completion_tokens works on OpenAI and Groq.
+        max_completion_tokens: LLM_MAX_OUTPUT_TOKENS,
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: SYSTEM_PROMPT },

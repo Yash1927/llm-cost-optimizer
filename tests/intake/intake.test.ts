@@ -67,15 +67,29 @@ describe("LLM output validation", () => {
     expect(outcome).toMatchObject({ ok: false, code: "invalid_output", status: 422 });
   });
 
-  it("rejects models we do not price, unknown tasks and impossible numbers", () => {
-    const bad = [
-      { ...GOOD_LINE, modelId: "openai/gpt-4o" },
-      { ...GOOD_LINE, task: "translation" },
-      { ...GOOD_LINE, prefixShare: 1.4 },
-      { ...GOOD_LINE, requestsPerMonth: -5 },
-    ];
-    for (const line of bad) expect(extractionSchema.safeParse({ lines: [line] }).success).toBe(false);
+  it("rejects unknown tasks and empty answers", () => {
+    expect(extractionSchema.safeParse({ lines: [{ ...GOOD_LINE, task: "translation" }] }).success).toBe(false);
     expect(extractionSchema.safeParse({ lines: [] }).success).toBe(false);
+  });
+
+  it("turns a model we do not price or an impossible number into a marked default, not a failed answer", () => {
+    // Real failure: one slightly wrong field threw away an otherwise good answer.
+    const bad = { ...GOOD_LINE, modelId: "openai/gpt-4o", prefixShare: 1.4, requestsPerMonth: -5, outputTokens: "varies" };
+    const parsed = extractionSchema.parse({ lines: [bad] });
+    expect(parsed.lines[0]).toMatchObject({ modelId: null, prefixShare: null, requestsPerMonth: null, outputTokens: null });
+
+    const { lines, inferred } = toWorkload(parsed, () => "x");
+    expect(workloadSchema.safeParse(lines).success).toBe(true);
+    expect(inferred.x).toEqual(expect.arrayContaining(["modelId", "prefixShare", "requestsPerMonth", "outputTokens"]));
+  });
+
+  it("turns a monthly token total into a request count and marks it as an estimate", () => {
+    const parsed = extractionSchema.parse({
+      lines: [{ ...GOOD_LINE, requestsPerMonth: null, inputTokens: 40_000, outputTokens: 10_000, totalTokensPerMonth: 1_500_000 }],
+    });
+    const { lines, inferred } = toWorkload(parsed, () => "x");
+    expect(lines[0].requestsPerMonth).toBe(30); // 1.5M / (40k + 10k)
+    expect(inferred.x).toContain("requestsPerMonth");
   });
 
   it("accepts numbers written as strings and rounds counts", () => {

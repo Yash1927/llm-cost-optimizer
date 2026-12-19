@@ -21,17 +21,19 @@ const count = (max: number) => z.preprocess((v) => (typeof toNumber(v) === "numb
 const share = z.preprocess(toNumber, z.number().min(0).max(1));
 
 export const extractedLineSchema = z.object({
-  label: z.string().trim().min(1).max(LIMITS.labelLength).nullable(),
-  modelId: z.enum(modelIds).nullable(),
+  // One bad field (a near-miss model id, 80 instead of 0.8, "varies") becomes "unknown" and gets a marked
+  // default, instead of throwing away the whole answer. Only task and lines must be right.
+  label: z.string().trim().min(1).max(LIMITS.labelLength).nullable().catch(null),
+  modelId: z.enum(modelIds).nullable().catch(null),
   task: z.enum(TASK_TYPES),
-  requestsPerMonth: count(LIMITS.requestsPerMonth).nullable(),
-  inputTokens: count(LIMITS.inputTokens).nullable(),
-  outputTokens: count(LIMITS.outputTokens).nullable(),
-  quality: z.enum(QUALITY_REQUIREMENTS).nullable(),
-  prefixShare: share.nullable(),
-  waitShare: share.nullable(),
-  totalTokensPerMonth: count(10_000_000_000).nullable().optional(),
-  alreadyCaching: z.boolean().nullable().optional(),
+  requestsPerMonth: count(LIMITS.requestsPerMonth).nullable().catch(null),
+  inputTokens: count(LIMITS.inputTokens).nullable().catch(null),
+  outputTokens: count(LIMITS.outputTokens).nullable().catch(null),
+  quality: z.enum(QUALITY_REQUIREMENTS).nullable().catch(null),
+  prefixShare: share.nullable().catch(null),
+  waitShare: share.nullable().catch(null),
+  totalTokensPerMonth: count(10_000_000_000).nullable().optional().catch(null),
+  alreadyCaching: z.boolean().nullable().optional().catch(null),
   /**
    * Fields the model estimated rather than read from the text. This list only decides which values get an
    * "AI estimate" badge, so names we don't know (the model once listed "label") are dropped, not fatal.
@@ -74,7 +76,7 @@ export function toWorkload(extraction: Extraction, makeId: () => string): Intake
       guessed.add(field);
       return fallback;
     };
-        const tokens = TASK_DEFAULTS[item.task];
+    const tokens = TASK_DEFAULTS[item.task];
     const modelId = pick("modelId", item.modelId, INTAKE_DEFAULTS.modelId);
     const inputTokens = pick("inputTokens", item.inputTokens, tokens.inputTokens);
     const outputTokens = pick("outputTokens", item.outputTokens, tokens.outputTokens);
