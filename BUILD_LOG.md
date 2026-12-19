@@ -23,3 +23,10 @@
 **Learned:** The "database not set up" error I kept seeing at home was never the code. My internet provider's DNS refuses to look up neon.tech, while Vercel's servers find it fine. Checking the same thing from a second network would have saved me an hour.
 **Stuck on:** Emails only reach my own inbox for now, because Resend's test sender can't email other people. Sending to visitors needs a verified domain. Also still lining up the three customer conversations.
 **Tomorrow:** Run Lighthouse on the live URL and put the URL in the README. Hold the first customer conversations and fix whatever they show me. Rewrite the retro in my own words.
+
+
+## Day 4 — 2026-12-19
+**Hours worked:** 4
+**Shipped today:** Fixed the AI helper. It can now read a token total like "50k tokens a day", and one wrong field no longer throws away the whole answer; only that field falls back to a default. A request count the user gives now always wins over a token total. Then fixed a bigger problem: the tool kept recommending the same model. Every coding workload on "good enough" got GPT-6.1 Terra, whatever model the team used. Now each model gets its own score for each task, from task-specific benchmarks and real user votes on LMArena, and "good enough" means close to the model you use today. Updated MODEL_TIERS.md, ARCHITECTURE.md, README and TESTS.md to match.
+**Learned:** A rule can look fair and still give the same answer every time. Picking a tier from one overall score and then the cheapest model in it meant one model won almost every task.
+**Stuck on:** A few models don't have results on every benchmark, so their scores rest on fewer sources and are marked in MODEL_TIERS.md.
