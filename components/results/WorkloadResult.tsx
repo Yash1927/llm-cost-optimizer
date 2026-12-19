@@ -4,12 +4,12 @@
 import { linkDark } from "@/components/ui/styles";
 import { PROVIDER_NAMES, getModel } from "@/lib/catalog/models";
 import { REQUIREMENT_LABELS, TASK_LABELS, TIER_LABELS } from "@/lib/catalog/tasks";
-import { tierOf } from "@/lib/catalog/tiers";
+import { scoreOf, tierOf } from "@/lib/catalog/tiers";
 import { ROUTING_EASY_SHARE } from "@/lib/engine/constants";
-import { LEVERS, type LineResult, type ModelOption } from "@/lib/engine/types";
+import { LEVERS, type LineResult, type ModelOption, type OptionRole } from "@/lib/engine/types";
 import { percent, short, usd, whole } from "@/lib/format";
 import { SITE } from "@/lib/site";
-import { LEVER_LABELS } from "./labels";
+import { LEVER_LABELS, OPTION_ROLE_LABELS } from "./labels";
 
 function ModelBox({ caption, modelId, detail, cost, highlight }: { caption: string; modelId: string; detail?: string; cost: number; highlight?: boolean }) {
   const model = getModel(modelId);
@@ -29,6 +29,12 @@ function ModelBox({ caption, modelId, detail, cost, highlight }: { caption: stri
   );
 }
 
+/** A short "why it is here" note under the model name; the pick and today's model already have badges. */
+function roleNote(role: OptionRole, isRecommended: boolean, isCurrent: boolean): string {
+  if (isRecommended || isCurrent) return "";
+  return ` · ${OPTION_ROLE_LABELS[role]}`;
+}
+
 function OptionsTable({ options, task }: { options: ModelOption[]; task: LineResult["line"]["task"] }) {
   return (
     <div className="mt-7">
@@ -43,7 +49,7 @@ function OptionsTable({ options, task }: { options: ModelOption[]; task: LineRes
           <thead className="bg-night-3/60 text-[12px] text-ash-dim">
             <tr>
               <th className="px-4 py-2.5 font-normal">Model</th>
-              <th className="px-4 py-2.5 font-normal">For {TASK_LABELS[task].toLowerCase()}</th>
+              <th className="px-4 py-2.5 font-normal">Score for {TASK_LABELS[task].toLowerCase()}</th>
               <th className="px-4 py-2.5 text-right font-normal">A month</th>
               <th className="px-4 py-2.5 font-normal">Trade-off</th>
             </tr>
@@ -57,9 +63,15 @@ function OptionsTable({ options, task }: { options: ModelOption[]; task: LineRes
                     <span className="font-medium text-snow">{model.name}</span>
                     {option.isRecommended && <span className="ml-2 rounded-full bg-lime px-2 py-0.5 align-[1px] text-[11px] font-semibold text-night">Best pick</span>}
                     {option.isCurrent && <span className="ml-2 rounded-full border border-night-line px-2 py-0.5 align-[1px] text-[11px] text-ash">Today</span>}
-                    <span className="block text-[12px] text-ash-dim">{PROVIDER_NAMES[model.provider]}</span>
+                    <span className="block text-[12px] text-ash-dim">
+                      {PROVIDER_NAMES[model.provider]}
+                      {roleNote(option.role, option.isRecommended, option.isCurrent)}
+                    </span>
                   </td>
-                  <td className="px-4 py-3 text-ash">{option.tier ? TIER_LABELS[option.tier] : "Not rated"}</td>
+                  <td className="px-4 py-3 text-ash">
+                    {option.score === null ? "Not rated" : `${Math.round(option.score)}/100`}
+                    <span className="block text-[12px] text-ash-dim">{option.tier ? TIER_LABELS[option.tier] : option.score === null ? "No public results" : "Below Basic"}</span>
+                  </td>
                   <td className="px-4 py-3 text-right font-mono text-[13px] tabular-nums text-snow">{usd(option.monthlyCost)}</td>
                   <td className="px-4 py-3 text-ash">{option.tradeOff}</td>
                 </tr>
@@ -80,6 +92,7 @@ export function WorkloadResult({ result, index }: { result: LineResult; index: n
   const easy = line.requestsPerMonth * ROUTING_EASY_SHARE;
   const usedLevers = LEVERS.filter((lever) => result.savings[lever] > 0.005);
   const tier = tierOf(result.chosenModelId, line.task);
+  const score = scoreOf(result.chosenModelId, line.task);
 
   return (
     <article className="rounded-3xl border border-night-line bg-night-2 p-6 sm:p-8">
@@ -106,7 +119,7 @@ export function WorkloadResult({ result, index }: { result: LineResult; index: n
             <span aria-hidden className="hidden size-9 place-items-center justify-self-center rounded-full border border-night-line text-lime sm:grid">
               →
             </span>
-            <ModelBox caption="Switch to" modelId={result.chosenModelId} detail={tier ? `${TIER_LABELS[tier]} for this task` : undefined} cost={steps.afterWait} highlight />
+            <ModelBox caption="Switch to" modelId={result.chosenModelId} detail={score !== null && tier ? `${Math.round(score)}/100 for this task (${TIER_LABELS[tier]})` : undefined} cost={steps.afterWait} highlight />
           </>
         ) : (
           <div className="sm:col-span-3">

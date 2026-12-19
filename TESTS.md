@@ -1,6 +1,6 @@
 # Tests
 
-49 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
+62 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
 
 ## How to run
 
@@ -16,25 +16,34 @@ No API keys or database are needed: the LLM is replaced by a fake `fetch`, the d
 
 What the brief asks for, and where it is:
 
-- **At least 5 tests on the cost engine:** 22, in `tests/engine/engine.test.ts`.
+- **At least 5 tests on the cost engine:** 32, in `tests/engine/engine.test.ts`.
 - **One that proves levers are not double-counted:** *"lever savings add up exactly to the total saving, and none is negative"*.
 - **At least 2 on validating LLM output:** 6, under "LLM output validation" in `tests/intake/intake.test.ts`.
 
-## `tests/engine/engine.test.ts`: the cost engine (22)
+## `tests/engine/engine.test.ts`: the cost engine (32)
 
 | Test | What it proves |
 | --- | --- |
 | current cost › multiplies tokens by the published per-token prices | Today's cost is requests × (input tokens × input price + output tokens × output price), checked by hand: Sonnet 5.5, 10,000 requests, 1,000 in / 200 out = $40. |
-| model lever › picks the cheapest model whose tier meets the requirement for the task | For code at "good enough", the pick is GPT-6.1 Terra (Strong for code, cheapest that qualifies). |
+| model lever › picks on the task's own evidence, not on price within a coarse tier | From Claude Fable 5.2 on code at "good enough", the bar is 83.2; GPT-6.1 Terra (82.9) misses it, so the pick is Claude Sonnet 5.5 (88.6). The old engine picked Terra. |
+| model lever › sets the good-enough bar from today's model, so stronger teams get stronger picks | The bar from GPT-6.3 Astra is higher than from GPT-6.2 Sol, and three different starting models get three different picks. |
+| model lever › only moves to another provider when it saves clearly more than staying | With a $1,000 bill, a model from another provider must beat the best same-provider option by more than the $100 switching allowance. |
+| model lever › pays a little more for a clearly better model, except when the user asked for the cheapest | Within 15% of the cheapest price the higher-scoring model wins; "cheapest that works" always takes the cheapest. |
 | model lever › stays with the current provider when asked to | "Stay with my current provider" keeps the pick inside Anthropic. |
 | model lever › never recommends a more expensive model | The model step never adds cost. |
-| model comparison › never lists a cheaper option than the one it recommends | The top-3 table and the recommendation come from one list, so the table can't contradict the pick. |
+| model comparison › shows the pick first, at the cost the result uses, and never the same model twice | The top-3 table and the recommendation come from one list and agree. |
+| model comparison › offers real alternatives: a cheaper option only ever comes with a lower score | The pick is best value: an option can be cheaper only if it scores lower. |
+| model comparison › can show a cheaper model just under the bar, but never picks it | GPT-6.1 Terra (82.9) is shown next to GPT-6.2 Sol on code, marked "Just below the bar", and not picked. |
+| quality scores › are weighted averages of each task's own sources, and only exist with enough evidence | Every score equals the weighted average of its sources, with at least 60% of the weight covered. |
+| quality scores › leaves a model unrated instead of guessing when the sources have no results for it | Ministral 3 (3B) has no votes and near-zero test results, so it is not rated. |
+| quality scores › rate different models best for different tasks | No single model leads every task. |
 | caching lever › does nothing when the repeated prefix is shorter than the provider's minimum | Gemini only caches prompts of 4,096+ tokens; a 2,000-token prefix gets no discount. |
 | caching lever › is worked out on the recommended model, not the one being replaced | Caching savings use the new model's cache prices, never the old one's. |
 | waiting lever › halves the cost of waiting requests when batch and cache discounts stack (Anthropic) | Anthropic says the discounts combine, so batch halves the already-cached cost. |
 | waiting lever › gives waiting requests only the bigger discount when the provider says they do not stack (Groq) | Groq says they don't stack, so only the larger discount applies. |
 | waiting lever › moves DeepSeek's waiting requests off-peak instead of to a batch API | DeepSeek has no batch API; waiting requests use its off-peak price instead. |
-| routing lever › sends the easy share of requests to the cheapest suitable model | 30% of requests go to the cheapest rated model; the routed cost is checked against a hand calculation. |
+| routing lever › sends the easy share of requests to the cheapest suitable model from the same provider | 30% of requests go to the cheapest suitable model; the routed cost is checked against a hand calculation. |
+| routing lever › never sends a frontier line's easy requests below good enough | "Must stay frontier" routes only to same-provider models that pass "good enough" (Opus 5.5 to Sonnet 5.5, never Haiku 5.5). |
 | routing lever › does nothing when the user turns it off | The routing switch is respected. |
 | **no double counting › lever savings add up exactly to the total saving, and none is negative** | Over four mixed lines, the model, routing, caching and batch savings sum exactly to (today − new bill), and each is ≥ 0. |
 | no double counting › applies Meterline's 20% only to the bill left after the team's own changes | Meterline's discount is 20% of the new bill, not of today's. |
@@ -42,8 +51,9 @@ What the brief asks for, and where it is:
 | verdict › says honestly when there is little to save | A tiny workload gets the "already lean" verdict. |
 | verdict › keeps a cheap model below the user's bar without claiming it meets the bar | If every model that meets the bar costs more, the line stays put and the reason says so honestly. |
 | verdict › flags big savings so Meterline can be shown prominently | Savings over $1,000 a month get the prominent Meterline card. |
-| quality bar › never suggests a Basic-rated model when the user asked for good enough | Across all six task types, "good enough" only ever gets Frontier or Strong models. |
-| quality bar › warns in the comparison when an option is rated below today's model | Lower-rated options carry a "test it on real traffic first" note. |
+| quality bar › never suggests a Basic-rated model, or one more than 10 points below today's, when the user asked for good enough | Across all six task types and three starting models. |
+| quality bar › only offers frontier-band models when the user must stay frontier | Any switch on "must stay frontier" is to a Frontier-band model. |
+| quality bar › warns in the comparison when an option scores below today's model | Lower-scoring options carry a "test it on real traffic first" note. |
 | caching › counts a cache write only when the cache has gone cold | Writes follow e^(−rate × cache lifetime): about 237 a month for TalkMate's Maya instead of 720, nearly every request at very low volume, and at least one. |
 | caching › puts an existing cache discount in today's bill and counts no caching saving | With "We already cache this prompt" on, today's bill includes caching, the caching saving is 0, and the savings still add up with none negative. |
 
@@ -91,5 +101,5 @@ What the brief asks for, and where it is:
 | Test | What it proves |
 | --- | --- |
 | PRICING_SOURCES.md | The file matches the price list in code. If a price changes without `npm run gen:docs`, CI fails. |
-| MODEL_TIERS.md | The file matches the tiers and benchmark scores in code. |
+| MODEL_TIERS.md | The file matches the quality scores, weights, rules and evidence in code. |
 | PROMPTS.md | The file matches the prompt actually sent to the LLM. |

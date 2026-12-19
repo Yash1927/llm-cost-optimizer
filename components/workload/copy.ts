@@ -12,8 +12,8 @@ export const TASK_CHOICES: readonly { value: TaskType; label: string; descriptio
 ];
 
 export const QUALITY_CHOICES: readonly { value: QualityRequirement; label: string; description: string }[] = [
-  { value: "frontier", label: "Must stay frontier", description: "Only top-rated models. Quality comes first." },
-  { value: "good-enough", label: "Good enough is fine", description: "Strong models that do this job well. Most teams pick this." },
+  { value: "frontier", label: "Must stay frontier", description: "Only models scored near the best for this task. Quality comes first." },
+  { value: "good-enough", label: "Good enough is fine", description: "Close to your current model on this task's tests and user votes. Most teams pick this." },
   { value: "cheapest", label: "Cheapest that works", description: "Any model rated for the task, even basic ones." },
 ];
 

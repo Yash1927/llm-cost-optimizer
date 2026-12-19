@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getModel } from "../../lib/catalog/models";
 import { TASK_TYPES } from "../../lib/catalog/tasks";
-import { tierOf } from "../../lib/catalog/tiers";
-import { analyzeLine, analyzeWorkload } from "../../lib/engine/analyze";
-import { ROUTING_EASY_SHARE } from "../../lib/engine/constants";
+import { EVIDENCE } from "../../lib/catalog/benchmarks";
+import { MIN_COVERAGE, TASK_WEIGHTS, bestScore, scoreOf, taskScore, tierOf } from "../../lib/catalog/tiers";
+import { analyzeLine, analyzeWorkload, choose, type Planned } from "../../lib/engine/analyze";
+import { GOOD_ENOUGH_MAX_DROP, NEAR_MISS_POINTS, QUALITY_STEP_UP_SHARE, ROUTING_EASY_SHARE, SWITCH_COST_SHARE } from "../../lib/engine/constants";
+import { minimumScore } from "../../lib/engine/levers/model";
 import { cacheWrites, costWithCaching } from "../../lib/engine/levers/caching";
 import { waitDiscount } from "../../lib/engine/levers/wait";
 import { evenTrafficFactor, pricesOn } from "../../lib/engine/prices";
@@ -20,11 +22,54 @@ describe("current cost", () => {
 });
 
 describe("model lever", () => {
-  it("picks the cheapest model whose tier meets the requirement for the task", () => {
-    // Code, "good enough" allows Frontier or Strong. For 1,000 in / 200 out, GPT-6.1 Terra
-    // (Strong for code, $1 / $5) is cheapest: $0.002 per request vs $0.003+ for the rest.
+  it("picks on the task's own evidence, not on price within a coarse tier", () => {
+    // Code, "good enough", from Claude Fable 5.2 (code score 92.1). The bar is the higher of the Strong band
+    // (98.2 - 15 = 83.2) and Fable minus 10 (82.1). GPT-6.1 Terra (82.9) is cheaper but misses it, so the pick
+    // is Claude Sonnet 5.5 (88.6), same provider, at a quarter of Fable's price. The old engine picked Terra.
     const result = analyzeLine(makeLine({ modelId: "anthropic/claude-fable-5.2", task: "code" }), TODAY);
-    expect(result.chosenModelId).toBe("openai/gpt-6.1-terra");
+    expect(result.minimumScore).toBeCloseTo(83.2, 9);
+    expect(result.chosenModelId).toBe("anthropic/claude-sonnet-5.5");
+  });
+
+  it("sets the good-enough bar from today's model, so stronger teams get stronger picks", () => {
+    // Same task and bar, different starting points: the bar follows the model the team chose.
+    const fromAstra = minimumScore("code", "good-enough", "openai/gpt-6.3-astra");
+    const fromSol = minimumScore("code", "good-enough", "openai/gpt-6.2-sol");
+    expect(fromAstra).toBeCloseTo(scoreOf("openai/gpt-6.3-astra", "code")! - GOOD_ENOUGH_MAX_DROP, 9);
+    expect(fromSol).toBeCloseTo(bestScore("code") - 15, 9);
+    expect(fromAstra).toBeGreaterThan(fromSol);
+
+    const picks = ["openai/gpt-6.3-astra", "openai/gpt-6.2-sol", "anthropic/claude-haiku-5.5"].map(
+      (modelId) => analyzeLine(makeLine({ modelId, task: "code" }), TODAY).chosenModelId,
+    );
+    expect(new Set(picks).size).toBe(3);
+  });
+
+  const planned = (id: string, cost: number, score: number, switching = 0): Planned => ({
+    model: getModel(id),
+    plan: { steps: { afterModel: cost, afterRouting: cost, afterCaching: cost, afterWait: cost, withMeterline: cost * 0.8 } },
+    score,
+    meetsBar: true,
+    effectiveCost: cost + switching,
+  });
+
+  it("only moves to another provider when it saves clearly more than staying", () => {
+    // Today's bill is $1,000, so a new provider carries a $100 switching allowance when choosing.
+    const today = planned("anthropic/claude-opus-5.5", 1_000, 93);
+    const sonnet = planned("anthropic/claude-sonnet-5.5", 400, 88);
+    const smallSaving = planned("openai/gpt-6.1-terra", 350, 85, SWITCH_COST_SHARE * 1_000);
+    const bigSaving = planned("openai/gpt-6.1-terra", 200, 85, SWITCH_COST_SHARE * 1_000);
+    expect(choose([today, sonnet, smallSaving], { quality: "good-enough" }, today).model.id).toBe("anthropic/claude-sonnet-5.5");
+    expect(choose([today, sonnet, bigSaving], { quality: "good-enough" }, today).model.id).toBe("openai/gpt-6.1-terra");
+  });
+
+  it("pays a little more for a clearly better model, except when the user asked for the cheapest", () => {
+    const today = planned("anthropic/claude-opus-5.5", 1_000, 93);
+    const cheap = planned("anthropic/claude-haiku-5.5", 100, 70);
+    const close = planned("anthropic/claude-sonnet-5.5", 100 * (1 + QUALITY_STEP_UP_SHARE) - 1, 88);
+    const far = planned("anthropic/claude-fable-5.2", 100 * (1 + QUALITY_STEP_UP_SHARE) + 1, 92);
+    expect(choose([cheap, close, far], { quality: "good-enough" }, today).model.id).toBe("anthropic/claude-sonnet-5.5");
+    expect(choose([cheap, close, far], { quality: "cheapest" }, today).model.id).toBe("anthropic/claude-haiku-5.5");
   });
 
   it("stays with the current provider when asked to", () => {
@@ -42,19 +87,75 @@ describe("model lever", () => {
 });
 
 describe("model comparison", () => {
-  it("never lists a cheaper option than the one it recommends", () => {
-    const lines = [
-      makeLine({ modelId: "anthropic/claude-opus-5.5", inputTokens: 6_000, prefixShare: 0.8, waitShare: 0.5 }),
-      makeLine({ modelId: "openai/gpt-6.3-astra", task: "code", quality: "frontier", allowRouting: true }),
-      makeLine({ modelId: "google/gemini-4-carbon", task: "rag", quality: "cheapest", prefixShare: 0.9, inputTokens: 9_000 }),
-    ];
+  const lines = [
+    makeLine({ modelId: "anthropic/claude-opus-5.5", inputTokens: 6_000, prefixShare: 0.8, waitShare: 0.5 }),
+    makeLine({ modelId: "openai/gpt-6.3-astra", task: "code", quality: "frontier", allowRouting: true }),
+    makeLine({ modelId: "google/gemini-4-carbon", task: "rag", quality: "cheapest", prefixShare: 0.9, inputTokens: 9_000 }),
+    makeLine({ modelId: "anthropic/claude-fable-5.2", task: "summarisation", requestsPerMonth: 900, inputTokens: 40_000, outputTokens: 10_000 }),
+  ];
+
+  it("shows the pick first, at the cost the result uses, and never the same model twice", () => {
     for (const line of lines) {
       const result = analyzeLine(line, TODAY);
-      const recommended = result.options.find((o) => o.isRecommended);
-      expect(recommended?.modelId).toBe(result.chosenModelId);
-      expect(recommended?.monthlyCost).toBeCloseTo(result.steps.afterWait, 9);
-      for (const option of result.options) expect(option.monthlyCost).toBeGreaterThanOrEqual(result.steps.afterWait - 1e-9);
+      expect(result.options[0].isRecommended).toBe(true);
+      expect(result.options[0].modelId).toBe(result.chosenModelId);
+      expect(result.options[0].monthlyCost).toBeCloseTo(result.steps.afterWait, 9);
+      expect(new Set(result.options.map((o) => o.modelId)).size).toBe(result.options.length);
+      expect(result.options.length).toBeLessThanOrEqual(3);
     }
+  });
+
+  it("offers real alternatives: a cheaper option only ever comes with a lower score", () => {
+    // The pick is best value, so an option can be cheaper, but then it must score lower (or miss the bar).
+    for (const line of lines) {
+      const result = analyzeLine(line, TODAY);
+      const pick = result.options[0];
+      for (const option of result.options.slice(1)) {
+        if (option.monthlyCost < pick.monthlyCost - 1e-9 && option.meetsBar && getModel(option.modelId).provider === getModel(pick.modelId).provider) {
+          expect(option.score!).toBeLessThan(pick.score!);
+        }
+      }
+    }
+  });
+
+  it("can show a cheaper model just under the bar, but never picks it", () => {
+    // GPT-6.2 Sol on code, good enough: the bar is 83.2 and nothing cheaper meets it, so Sol stays.
+    // GPT-6.1 Terra scores 82.9, so it is shown, marked as below the bar.
+    const result = analyzeLine(makeLine({ modelId: "openai/gpt-6.2-sol", task: "code" }), TODAY);
+    expect(result.chosenModelId).toBe("openai/gpt-6.2-sol");
+    const nearMiss = result.options.find((o) => o.role === "near-miss");
+    expect(nearMiss?.modelId).toBe("openai/gpt-6.1-terra");
+    expect(nearMiss?.meetsBar).toBe(false);
+    expect(nearMiss?.isRecommended).toBe(false);
+    expect(nearMiss!.score!).toBeGreaterThanOrEqual(result.minimumScore - NEAR_MISS_POINTS);
+    expect(nearMiss?.tradeOff).toContain("Just below the bar");
+  });
+});
+
+describe("quality scores", () => {
+  it("are weighted averages of each task's own sources, and only exist with enough evidence", () => {
+    for (const model of Object.keys(EVIDENCE)) {
+      for (const task of TASK_TYPES) {
+        const scored = taskScore(model, task);
+        if (!scored) continue;
+        const weight = scored.parts.reduce((total, p) => total + p.weight, 0);
+        expect(weight).toBeGreaterThanOrEqual(MIN_COVERAGE - 1e-9);
+        const average = scored.parts.reduce((total, p) => total + p.weight * p.score, 0) / weight;
+        expect(scored.score).toBeCloseTo(average, 1);
+        for (const part of scored.parts) expect(TASK_WEIGHTS[task][part.source]).toBe(part.weight);
+      }
+    }
+  });
+
+  it("leaves a model unrated instead of guessing when the sources have no results for it", () => {
+    // Ministral 3 (3B) appears on none of the human-vote boards and scores near zero on the tests it took.
+    expect(scoreOf("mistral/ministral-3-3b", "code")).toBeNull();
+    expect(tierOf("mistral/ministral-3-3b", "classification")).toBeNull();
+  });
+
+  it("rate different models best for different tasks", () => {
+    const leaders = new Set(TASK_TYPES.map((task) => Object.keys(EVIDENCE).find((id) => scoreOf(id, task) === bestScore(task))));
+    expect(leaders.size).toBeGreaterThan(1);
   });
 });
 
@@ -113,8 +214,8 @@ describe("waiting lever (batch and off-peak)", () => {
 });
 
 describe("routing lever", () => {
-  it("sends the easy share of requests to the cheapest suitable model", () => {
-    // For code, Sonnet 5.5 is the cheapest Anthropic model that is "good enough" (Strong), so the line stays on it.
+  it("sends the easy share of requests to the cheapest suitable model from the same provider", () => {
+    // For code, Sonnet 5.5 is the cheapest Anthropic model that is "good enough", so the line stays on it.
     // Haiku 5.5 is only Basic for code: not enough for the whole line, but fine for the easy requests.
     const line = makeLine({ modelId: "anthropic/claude-sonnet-5.5", task: "code", keepProvider: true, allowRouting: true });
     const result = analyzeLine(line, TODAY);
@@ -128,6 +229,22 @@ describe("routing lever", () => {
       line.requestsPerMonth * (1 - ROUTING_EASY_SHARE) * perRequest(sonnet) +
       line.requestsPerMonth * ROUTING_EASY_SHARE * perRequest(haiku);
     expect(result.steps.afterRouting).toBeCloseTo(expected, 6);
+  });
+
+  it("never sends a frontier line's easy requests below good enough", () => {
+    // Opus 5.5 on code, must stay frontier: easy requests may go to Sonnet 5.5 (passes good enough), never Haiku 5.5.
+    const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task: "code", quality: "frontier", allowRouting: true }), TODAY);
+    expect(result.chosenModelId).toBe("anthropic/claude-opus-5.5");
+    expect(result.routedModelId).toBe("anthropic/claude-sonnet-5.5");
+    for (const task of TASK_TYPES) {
+      for (const modelId of ["openai/gpt-6.3-astra", "google/gemini-4-carbon", "anthropic/claude-fable-5.2"]) {
+        const r = analyzeLine(makeLine({ modelId, task, quality: "frontier", allowRouting: true }), TODAY);
+        if (r.routedModelId) {
+          expect(scoreOf(r.routedModelId, task)!).toBeGreaterThanOrEqual(minimumScore(task, "good-enough", modelId) - 1e-9);
+          expect(getModel(r.routedModelId).provider).toBe(getModel(r.chosenModelId).provider);
+        }
+      }
+    }
   });
 
   it("does nothing when the user turns it off", () => {
@@ -182,8 +299,8 @@ describe("verdict", () => {
     const line = makeLine({ modelId: "anthropic/claude-haiku-5.5", task: "code", quality: "frontier" });
     const result = analyzeLine(line, TODAY);
     expect(result.chosenModelId).toBe("anthropic/claude-haiku-5.5");
-    expect(result.reason).toContain("costs more than");
-    expect(result.reason).not.toContain("already the cheapest");
+    expect(result.reason).toContain("or more than");
+    expect(result.reason).not.toContain("worth a switch");
   });
 
   it("flags big savings so Meterline can be shown prominently", () => {
@@ -193,16 +310,26 @@ describe("verdict", () => {
 });
 
 describe("quality bar", () => {
-  it("never suggests a Basic-rated model when the user asked for good enough", () => {
+  it("never suggests a Basic-rated model, or one more than 10 points below today's, when the user asked for good enough", () => {
     for (const task of TASK_TYPES) {
-      const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task, prefixShare: 0.5 }), TODAY);
-      expect(["frontier", "strong"]).toContain(tierOf(result.chosenModelId, task));
+      for (const modelId of ["anthropic/claude-opus-5.5", "openai/gpt-6.3-astra", "google/gemini-4-carbon"]) {
+        const result = analyzeLine(makeLine({ modelId, task, prefixShare: 0.5 }), TODAY);
+        expect(["frontier", "strong"]).toContain(tierOf(result.chosenModelId, task));
+        expect(scoreOf(result.chosenModelId, task)!).toBeGreaterThanOrEqual(scoreOf(modelId, task)! - GOOD_ENOUGH_MAX_DROP - 1e-9);
+      }
     }
   });
 
-  it("warns in the comparison when an option is rated below today's model", () => {
-    const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task: "chat" }), TODAY);
-    const lower = result.options.find((option) => option.tier === "strong");
+  it("only offers frontier-band models when the user must stay frontier", () => {
+    for (const task of TASK_TYPES) {
+      const result = analyzeLine(makeLine({ modelId: "anthropic/claude-fable-5.2", task, quality: "frontier" }), TODAY);
+      if (result.chosenModelId !== "anthropic/claude-fable-5.2") expect(tierOf(result.chosenModelId, task)).toBe("frontier");
+    }
+  });
+
+  it("warns in the comparison when an option scores below today's model", () => {
+    const result = analyzeLine(makeLine({ modelId: "anthropic/claude-opus-5.5", task: "code" }), TODAY);
+    const lower = result.options.find((option) => !option.isCurrent && option.score !== null && option.score < scoreOf("anthropic/claude-opus-5.5", "code")!);
     expect(lower?.tradeOff).toContain("test it on real traffic first");
   });
 });

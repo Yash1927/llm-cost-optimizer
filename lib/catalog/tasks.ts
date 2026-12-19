@@ -31,10 +31,3 @@ export const REQUIREMENT_LABELS: Record<QualityRequirement, string> = {
   "good-enough": "Good enough is fine",
   cheapest: "Cheapest that works",
 };
-
-/** Which tiers each requirement allows. */
-export const ALLOWED_TIERS: Record<QualityRequirement, readonly QualityTier[]> = {
-  frontier: ["frontier"],
-  "good-enough": ["frontier", "strong"],
-  cheapest: ["frontier", "strong", "basic"],
-};

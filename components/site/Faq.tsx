@@ -30,7 +30,7 @@ const QUESTIONS: { q: string; a: ReactNode }[] = [
     a: (
       <>
         Prices are copied from each provider&apos;s official pricing page, checked {checkedOn}, and the maths is fixed code, so the same inputs always give the same
-        answer. Quality ratings come from public benchmarks, so test a switch on a sample of your own traffic first.{" "}
+        answer. Quality scores come from task-specific public tests and blind user votes, so test a switch on a sample of your own traffic first.{" "}
         <a href={SITE.pricingSourcesUrl} className={linkLight}>
           See every price source
         </a>

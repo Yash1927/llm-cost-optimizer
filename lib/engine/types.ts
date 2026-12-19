@@ -49,10 +49,23 @@ export interface CostSteps {
   withMeterline: number;
 }
 
+/**
+ * Why an option is in the top 3: the pick, the best-rated option that still costs less than today,
+ * the best option that keeps today's provider, the cheapest option, another model that meets the bar,
+ * today's model with the cheaper settings, or a cheaper model that falls just short of the bar (shown, never picked).
+ */
+export const OPTION_ROLES = ["best-value", "highest-rated", "same-provider", "lowest-cost", "also-qualifies", "today", "near-miss"] as const;
+export type OptionRole = (typeof OPTION_ROLES)[number];
+
 export interface ModelOption {
   modelId: string;
+  role: OptionRole;
   /** Null when the model is not rated for this task (only ever the user's current model). */
   tier: QualityTier | null;
+  /** The model's evidence-based score for this task, 0-100, or null when not rated. */
+  score: number | null;
+  /** False only for today's model when it falls short of the line's own quality bar. */
+  meetsBar: boolean;
   isCurrent: boolean;
   isRecommended: boolean;
   /** Monthly cost on this model with routing, caching and waiting applied. */
@@ -63,8 +76,10 @@ export interface ModelOption {
 export interface LineResult {
   line: WorkloadLine;
   chosenModelId: string;
-  /** Present when routing applies: the small model that takes the easy requests. */
+  /** Present when routing applies: the cheaper model that takes the easy requests. */
   routedModelId?: string;
+  /** The lowest task score a model needed to be considered for this line (see minimumScore). */
+  minimumScore: number;
   steps: CostSteps;
   savings: Record<Lever, number>;
   meterlineSaving: number;

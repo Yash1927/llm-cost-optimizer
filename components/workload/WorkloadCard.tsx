@@ -137,7 +137,7 @@ export function WorkloadCard({ line, index, canRemove, onChange, onRemove, estim
                 onChange={(on) => set("alreadyCaching", on)}
               />
               <SwitchField
-                title="Send easy requests to a small model"
+                title="Send easy requests to a cheaper model"
                 hint={`We assume ${percent(ROUTING_EASY_SHARE)} are easy (RouteLLM study).`}
                 checked={line.allowRouting}
                 onChange={(on) => set("allowRouting", on)}

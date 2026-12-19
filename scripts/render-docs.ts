@@ -7,18 +7,17 @@ import { MAX_DESCRIPTION_CHARS, MIN_DESCRIPTION_CHARS } from "../lib/intake/cons
 import { HARD_DAILY_CAP_USD, LLM_MAX_OUTPUT_TOKENS, LLM_TIMEOUT_MS } from "../lib/intake/llm";
 import { PROMPT_VERSION, SYSTEM_PROMPT, userPrompt } from "../lib/intake/prompt";
 import { INTAKE_MESSAGES } from "../lib/intake/service";
-import { AA_INDEX, AA_SCORES, ARENA_SCORES, BENCHMARKS_CHECKED_ON, LMARENA } from "../lib/catalog/benchmarks";
+import { BENCHMARKS_CHECKED_ON, EVIDENCE, SOURCES, type SourceId } from "../lib/catalog/benchmarks";
 import { MODELS, PROVIDER_NAMES } from "../lib/catalog/models";
 import {
-  ALLOWED_TIERS,
-  QUALITY_REQUIREMENTS,
   REQUIREMENT_LABELS,
   TASK_LABELS,
   TASK_TYPES,
   TIER_LABELS,
   type TaskType,
 } from "../lib/catalog/tasks";
-import { CUTOFFS, JUDGEMENTS, tierOf } from "../lib/catalog/tiers";
+import { MIN_COVERAGE, TASK_WEIGHTS, TIER_GAPS, bestScore, taskScore, tierOf } from "../lib/catalog/tiers";
+import { GOOD_ENOUGH_MAX_DROP, NEAR_MISS_POINTS, QUALITY_STEP_UP_SHARE, SWITCH_COST_SHARE } from "../lib/engine/constants";
 import type { ModelEntry, ProviderId, Source } from "../lib/catalog/types";
 
 /** $8, $0.40, $0.125: money with at least two decimals once there is a fraction. */
@@ -101,88 +100,112 @@ export function renderPricingSources(): string {
 
 // ── MODEL_TIERS.md ──
 
-const tierCell = (modelId: string, task: TaskType) => {
-  const tier = tierOf(modelId, task);
-  return tier ? TIER_LABELS[tier] : "–";
-};
+const fmt1 = (n: number) => n.toFixed(1);
 
-function cutoffRows(): string[] {
-  const groups = new Map<string, TaskType[]>();
-  for (const task of TASK_TYPES) {
-    const c = CUTOFFS[task];
-    const key = `${c.frontier}+ | ${c.strong}+ | ${c.basic}+`;
-    groups.set(key, [...(groups.get(key) ?? []), task]);
-  }
-  return [...groups].map(([key, tasks]) => `| ${tasks.map((t) => TASK_LABELS[t]).join(", ")} | ${key} |`);
+function scoreCell(modelId: string, task: TaskType): string {
+  const scored = taskScore(modelId, task);
+  if (!scored) return "–";
+  const tier = tierOf(modelId, task);
+  const partial = scored.coverage < 1 ? "\\*" : "";
+  return `${fmt1(scored.score)}${partial} ${tier ? TIER_LABELS[tier] : "(below Basic)"}`;
 }
 
-function placementSource(model: ModelEntry): string {
-  const judged = JUDGEMENTS[model.id];
-  if (judged) return `- ${model.name}: judgement call (see above) — ${judged.sourceUrl} — checked ${BENCHMARKS_CHECKED_ON}`;
-  const scored = AA_SCORES[model.id];
-  if (!scored) return `- ${model.name}: no public benchmark score found, so it is not rated for any task`;
-  const arena = ARENA_SCORES[model.id];
-  const crossCheck = arena ? `; LMArena ${arena.score} (${arena.variant})` : "";
-  return `- ${model.name}: Intelligence Index ${scored.score} (${scored.variant})${crossCheck} — ${AA_INDEX.url} — checked ${BENCHMARKS_CHECKED_ON}`;
+function weightRows(): string[] {
+  return TASK_TYPES.map((task) => {
+    const parts = Object.entries(TASK_WEIGHTS[task]).map(([source, weight]) => `${SOURCES[source as SourceId].name} ${Math.round(weight * 100)}%`);
+    return `| ${TASK_LABELS[task]} | ${parts.join(", ")} |`;
+  });
+}
+
+function rawValue(modelId: string, source: SourceId): string {
+  const value = EVIDENCE[modelId]?.values[source];
+  if (value === undefined) return "–";
+  return SOURCES[source].scale === "elo" ? String(Math.round(value)) : `${value}%`;
+}
+
+function evidenceLine(model: ModelEntry): string {
+  const evidence = EVIDENCE[model.id];
+  const tests = evidence?.aa ? `tests: [${evidence.aa.variant}](${evidence.aa.url})` : "tests: none found";
+  const votes = evidence?.arena ? `votes: LMArena row "${evidence.arena.variant}"` : "votes: not on the LMArena boards we use";
+  const missing = (Object.keys(SOURCES) as SourceId[]).filter((s) => evidence?.values[s] === undefined).map((s) => SOURCES[s].name);
+  const gaps = missing.length > 0 ? `; no result on ${missing.join(", ")}` : "";
+  return `- ${model.name}: ${tests}; ${votes}${gaps}.`;
 }
 
 export function renderModelTiers(): string {
+  const sourceIds = Object.keys(SOURCES) as SourceId[];
   const out: string[] = [
     "# Model tiers",
     "",
-    "Which models are good enough for which kind of work. The engine only suggests a model for a workload line when the model's tier for that task meets the line's quality requirement.",
+    "How good each model is at each kind of work, and how the engine uses that to pick a model. Every score comes from public, task-specific tests and blind votes by real users, never from price and never from one overall index.",
     "",
-    "| Quality requirement | Tiers it accepts |",
+    "This file is generated from `lib/catalog/benchmarks.ts`, `lib/catalog/tiers.ts` and `lib/engine/constants.ts` by `npm run gen:docs`.",
+    "",
+    "## How a score is worked out",
+    "",
+    "1. **Evidence per task.** Each kind of work uses the sources that test it, plus human votes where they exist:",
+    "",
+    "| Task | Sources and weights |",
     "| --- | --- |",
-    ...QUALITY_REQUIREMENTS.map((q) => `| ${REQUIREMENT_LABELS[q]} | ${ALLOWED_TIERS[q].map((t) => TIER_LABELS[t]).join(", ")} |`),
+    ...weightRows(),
     "",
-    "This file is generated from `lib/catalog/tiers.ts` and `lib/catalog/benchmarks.ts` by `npm run gen:docs`.",
+    "2. **One scale.** Each result becomes 0-100 against the best model in this list: a pass rate is shown as a share of the best pass rate, and an Elo rating as twice the chance of beating the best model in a head-to-head (the best scores 100, a model 190 Elo points behind scores 50).",
+    `3. **Enough evidence.** A model is rated for a task only when sources carrying at least ${Math.round(MIN_COVERAGE * 100)}% of the weight have a result for it. The score is then the weighted average of the results it has. Scores built on part of the weight are marked \\*.`,
+    `4. **Tiers** are bands below the best score for the task: Frontier within ${TIER_GAPS.frontier} points, Strong within ${TIER_GAPS.strong}, Basic within ${TIER_GAPS.basic}. Further below, or without enough evidence, a model is not rated (–) and never suggested.`,
     "",
-    "## How a tier is decided",
+    "## How the engine picks a model",
     "",
-    `The main source is the [${AA_INDEX.name}](${AA_INDEX.url}) ([method](${AA_INDEX.method})), checked ${BENCHMARKS_CHECKED_ON}. ${AA_INDEX.about}`,
+    "| Quality requirement | A model qualifies when its score for the task is at least |",
+    "| --- | --- |",
+    `| ${REQUIREMENT_LABELS.frontier} | the best score minus ${TIER_GAPS.frontier} (Frontier band) |`,
+    `| ${REQUIREMENT_LABELS["good-enough"]} | your current model's score minus ${GOOD_ENOUGH_MAX_DROP}, and never below the Strong band |`,
+    `| ${REQUIREMENT_LABELS.cheapest} | the best score minus ${TIER_GAPS.basic} (Basic band) |`,
     "",
-    "A model's score maps to a tier with fixed cut-offs. Coding and agentic work break first on weaker models, so they need higher scores:",
+    "Among the models that qualify and cost less than today's:",
     "",
-    "| Task types | Frontier | Strong | Basic |",
-    "| --- | --- | --- | --- |",
-    ...cutoffRows(),
+    `- **Switching provider has a cost.** A model from another provider is treated as costing ${Math.round(SWITCH_COST_SHARE * 100)}% of today's bill more, so it has to save clearly more than staying. The cost we show is never changed by this.`,
+    `- **Best value, not just cheapest.** Unless you chose "${REQUIREMENT_LABELS.cheapest}", we take the highest-scoring model that costs at most ${Math.round(QUALITY_STEP_UP_SHARE * 100)}% more than the cheapest one, and never more than keeping your model with the cheaper settings.`,
+    `- **Routing respects the bar.** Easy requests go one step down at most, to a model from the same provider: "${REQUIREMENT_LABELS.frontier}" routes only to models that would pass "${REQUIREMENT_LABELS["good-enough"]}", and other lines only to models rated at least Basic.`,
+    `- **The top 3 are real alternatives:** the pick, the highest-rated option that still costs less than today, the best option that keeps your provider (or the cheapest option), then other models that meet the bar, then your current model. When fewer qualify, a cheaper model within ${NEAR_MISS_POINTS} points of the bar is shown and marked as below it.`,
     "",
-    "A score below Basic, or no score at all, means \"not rated\" (shown as –). The engine never suggests a model for a task it is not rated for. People can still pick it as the model they use today.",
+    "## Scores by model",
     "",
-    "## Tiers by model",
+    `| Model | Provider | ${TASK_TYPES.map((t) => TASK_LABELS[t]).join(" | ")} |`,
+    `| --- | --- | ${TASK_TYPES.map(() => "---").join(" | ")} |`,
+    ...MODELS.map((m) => `| ${m.name} | ${PROVIDER_NAMES[m.provider]} | ${TASK_TYPES.map((t) => scoreCell(m.id, t)).join(" | ")} |`),
+    `| *Best in list* | | ${TASK_TYPES.map((t) => fmt1(bestScore(t))).join(" | ")} |`,
     "",
-    `| Model | Provider | Index score | ${TASK_TYPES.map((t) => TASK_LABELS[t]).join(" | ")} |`,
-    `| --- | --- | --- | ${TASK_TYPES.map(() => "---").join(" | ")} |`,
-    ...MODELS.map((m) => {
-      const score = AA_SCORES[m.id]?.score ?? (JUDGEMENTS[m.id] ? "judgement" : "not scored");
-      return `| ${m.name} | ${PROVIDER_NAMES[m.provider]} | ${score} | ${TASK_TYPES.map((t) => tierCell(m.id, t)).join(" | ")} |`;
+    "## The evidence",
+    "",
+    `Every value below was copied from its source on ${BENCHMARKS_CHECKED_ON}. A dash means the source had no result for that model; we never fill one in by hand.`,
+    "",
+    ...sourceIds.map((id) => {
+      const s = SOURCES[id];
+      return `- **${s.name}** (${s.publisher}, ${s.kind === "votes" ? "blind user votes" : "test"}, ${s.scale === "elo" ? "Elo" : "pass rate"}): ${s.about} ${s.url}`;
     }),
     "",
-    "## Judgement calls",
+    `| Model | ${sourceIds.map((id) => SOURCES[id].name).join(" | ")} |`,
+    `| --- | ${sourceIds.map(() => "---").join(" | ")} |`,
+    ...MODELS.map((m) => `| ${m.name} | ${sourceIds.map((id) => rawValue(m.id, id)).join(" | ")} |`),
     "",
-    "These models have no Intelligence Index score but are too useful to leave out. Each one is placed by hand, with the reason written down.",
-  ];
-
-  for (const [modelId, judgement] of Object.entries(JUDGEMENTS)) {
-    const model = MODELS.find((m) => m.id === modelId);
-    out.push("", `### ${model?.name ?? modelId}`, "", judgement.reason, "", `Source: ${judgement.sourceUrl}, checked ${BENCHMARKS_CHECKED_ON}.`);
-  }
-
-  out.push(
+    "Where each model's results come from:",
     "",
-    "## Source for every placement",
+    ...MODELS.map(evidenceLine),
     "",
-    `Cross-checks use the [${LMARENA.name}](${LMARENA.url}): ${LMARENA.about}`,
+    "## What we looked at and left out",
     "",
-    ...MODELS.map(placementSource),
+    "- **One overall index.** The previous version tiered models on the Artificial Analysis Intelligence Index alone, then picked the cheapest in each tier, so most coding workloads got the same model whatever the team used. The index mixes science and general knowledge into a coding decision, so it is no longer used.",
+    "- **Usage share** (for example OpenRouter's rankings by task). It shows what developers pay for, which mixes price with quality and leaves out most models in this list, so it would reward popularity rather than fit. It is not in the score.",
+    "- **LMArena's overall board.** The category boards (Coding, Multi-Turn, Instruction Following, Longer Query) match our tasks better, so we use those.",
     "",
     "## Known limits",
     "",
-    "- One overall score is a blunt tool. Task-specific boards (SWE-bench, BFCL, Aider) did not list these models when we checked, so the Index is the most complete public ranking we found.",
-    "- Scores are for each model's best reasoning setting (Max or High). Those settings write more output tokens, so a cheap model can cost more than its price suggests. The engine uses the output tokens you enter.",
-    "- Tiers are a starting point. Before switching a production workload, run your own evals on a sample of real traffic.",
-  );
+    "- Test results are for each model's best reasoning setting. Those settings write more output tokens, so a cheap model can cost more than its price suggests. The engine uses the output tokens you enter.",
+    "- New models have fewer human votes, so their Elo can still move by 10 to 20 points. Differences of a few points between models are within what the sources can tell apart.",
+    "- Gemini models refuse to guess far more often than others on AA-Omniscience, which helps them on chat, summaries, RAG and extraction. That is a real strength for answering from documents, but it is one signal among several, so its weight is capped at 20%.",
+    "- Agentic work has no vote-based board that covers these models, so its score rests on tests only.",
+    "- Before switching a production workload, run your own evals on a sample of real traffic.",
+  ];
 
   return out.join("\n") + "\n";
 }

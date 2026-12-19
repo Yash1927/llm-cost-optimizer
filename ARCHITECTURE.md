@@ -62,17 +62,17 @@ Four moves you can make, applied one after another, then Meterline's discount on
 
 ```
   Today's bill                                       $12,400
-    − 1. A cheaper model that is good enough           −9,375   ← changes every token's price, so it goes first
-    − 2. Send the easy 30% of requests to a small model  −798   ← only on the traffic that is left
-    − 3. Cache the repeated start of each prompt         −489   ← on the model you will actually use
-    − 4. Batch or off-peak for requests that can wait    −113   ← on what is left after caching
-    = Your new bill                                     $1,626
-    − Meterline's committed discount (flat 20%)          −325   ← shown on its own: a deal you sign, not a change you make
+    − 1. A cheaper model that is good enough           −6,350   ← changes every token's price, so it goes first
+    − 2. Send the easy 30% to a cheaper model            −840   ← only on the traffic that is left
+    − 3. Cache the repeated start of each prompt       −1,163   ← on the model you will actually use
+    − 4. Batch or off-peak for requests that can wait    −225   ← on what is left after caching
+    = Your new bill                                     $3,822
+    − Meterline's committed discount (flat 20%)          −764   ← shown on its own: a deal you sign, not a change you make
 ```
-*(The worked example on the home page, at prices checked 16 Dec 2026.)*
+*(The worked example on the home page, at prices checked 16 Dec 2026 and quality scores checked 19 Dec 2026.)*
 
-- **Cheaper model.** Every model has a tier per task type: Frontier, Strong or Basic (`MODEL_TIERS.md`, from the Artificial Analysis Intelligence Index with written cut-offs). "Must stay frontier" allows Frontier; "good enough" allows Frontier or Strong; "cheapest that works" allows all three. Among those, we pick the model with the **lowest final cost** after routing, caching and batch, but never one whose base price is higher than today's. The top-3 table comes from the same list, so it can never show a cheaper option than the pick.
-- **Routing.** We assume 30% of requests are easy and can go to the cheapest model rated for the task. The RouteLLM study (https://arxiv.org/abs/2406.18665) routed about half of queries to a weaker model and kept about 95% of GPT-4 quality; we use 30% to stay on the safe side. It is a switch per card.
+- **Cheaper model.** Every model has a 0-100 score per task type, built from task-specific tests and blind user votes (`MODEL_TIERS.md` lists every value, weight and source). "Must stay frontier" accepts models within 5 points of the best for the task; "good enough" accepts models at most 10 points below the one you use today and never below the Strong band; "cheapest that works" accepts anything in the Basic band. Among those that cost less than today, we take the lowest final cost after routing, caching and batch, counting an extra 10% of today's bill for a model from another provider (new contract, new evals). Unless you asked for the cheapest, we then take the highest-scoring model within 15% of that price. The top 3 are real alternatives: the pick, the highest-rated cheaper option, the best option that keeps your provider (or the cheapest), and a model just under your bar, marked as such, when fewer qualify.
+- **Routing.** We assume 30% of requests are easy and can go to a cheaper model from the same provider, at most one quality step down: a "must stay frontier" line routes only to models that would pass "good enough", other lines to models rated at least Basic. The RouteLLM study (https://arxiv.org/abs/2406.18665) routed about half of queries to a weaker model and kept about 95% of GPT-4 quality; we use 30% to stay on the safe side. It is a switch per card.
 - **Caching.** Only the repeated prefix is cached, only if it is longer than the provider's minimum, and only if it is cheaper than not caching. A write is counted only when a request finds the cache cold: with requests arriving at random, that happens with probability e^(−rate × cache lifetime). Teams that already cache say so with a switch, and their bill today then includes the cache discount, so no caching saving is counted twice. Both came from testing the tool on TalkMate's real usage: the first version priced its voice coach at 4× the real bill; now it is within about 50%, the rest being a reseller's prices versus the provider's official ones.
 - **Batch / off-peak.** Requests that can wait get the batch price. DeepSeek has no batch API but is half price off-peak, so there "can wait" means "run it off-peak". Where a provider does not say batch and cache discounts stack, we give only the bigger one.
 - **Prices that change on a known date** (Gemini 3.8 Flash doubles on 1 January 2027) are in the catalog with their date, and the engine prices everything for the day you ask.
@@ -147,7 +147,7 @@ No chart library: the waterfall and bars are plain HTML, which keeps the JavaScr
 
 ## The hardest part
 
-Making the recommendation trustworthy, not just cheap. The first version rated any model scoring 35+ on the Intelligence Index as "Strong" for everyday tasks, so Claude Haiku 5.5 (37, about half the top score, and a fortieth of the price) won almost every "good enough" workload. Testing it like a user showed the problem. Strong now needs 45 (about 70% of the best score), options rated below today's model say so, and a test fails if a "good enough" line ever gets a Basic model.
+Making the recommendation trustworthy, not just cheap. The first version rated any model scoring 35+ on the Intelligence Index as "Strong" for everyday tasks, so Claude Haiku 5.5 (37, about half the top score, and a fortieth of the price) won almost every "good enough" workload. Raising the bar to 45 fixed that case but not the cause: one overall index decided the tier and price decided everything inside it, so every coding line on "good enough" got GPT-6.1 Terra and every "must stay frontier" line got GPT-6.2 Sol, whatever the team started from. The fix was to score each task on its own evidence (coding tests and coding votes for code, long-document tests and long-prompt votes for RAG), compare candidates with the team's current model instead of a fixed cut-off, count the real cost of switching provider, and keep routing inside the quality bar. Checked across 8 starting models, 6 task types and 3 quality bars: six different flagship and mid models used to get one identical pick in all 18 task-and-bar combinations; now that happens in 1 (chat on "good enough", where Gemini 4 Hydrogen is the best value on the evidence), and every pick can be traced to numbers in `MODEL_TIERS.md`.
 
 ---
 

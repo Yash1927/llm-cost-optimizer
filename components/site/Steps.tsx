@@ -58,7 +58,7 @@ const STEPS = [
   },
   {
     title: "We price every option",
-    text: `${MODELS.length} models from ${Object.keys(PROVIDER_NAMES).length} providers at official list prices, each rated for quality on public benchmarks.`,
+    text: `${MODELS.length} models from ${Object.keys(PROVIDER_NAMES).length} providers at official list prices, each scored per task on public tests and blind user votes.`,
     sketch: <PriceSketch />,
   },
   {
