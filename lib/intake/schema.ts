@@ -30,6 +30,8 @@ export const extractedLineSchema = z.object({
   quality: z.enum(QUALITY_REQUIREMENTS).nullable(),
   prefixShare: share.nullable(),
   waitShare: share.nullable(),
+  totalTokensPerMonth: count(10_000_000_000).nullable().optional(),
+  alreadyCaching: z.boolean().nullable().optional(),
   /**
    * Fields the model estimated rather than read from the text. This list only decides which values get an
    * "AI estimate" badge, so names we don't know (the model once listed "label") are dropped, not fatal.
@@ -72,19 +74,36 @@ export function toWorkload(extraction: Extraction, makeId: () => string): Intake
       guessed.add(field);
       return fallback;
     };
-    const tokens = TASK_DEFAULTS[item.task];
+        const tokens = TASK_DEFAULTS[item.task];
+    const modelId = pick("modelId", item.modelId, INTAKE_DEFAULTS.modelId);
+    const inputTokens = pick("inputTokens", item.inputTokens, tokens.inputTokens);
+    const outputTokens = pick("outputTokens", item.outputTokens, tokens.outputTokens);
+
+    // A total ("50k tokens a day") beats a guessed request count.
+    let requestsPerMonth: number;
+    if (item.totalTokensPerMonth) {
+      requestsPerMonth = Math.min(LIMITS.requestsPerMonth, Math.max(1, Math.round(item.totalTokensPerMonth / (inputTokens + outputTokens))));
+      if (item.requestsPerMonth === null) guessed.add("requestsPerMonth");
+    } else {
+      requestsPerMonth = pick("requestsPerMonth", item.requestsPerMonth, INTAKE_DEFAULTS.requestsPerMonth);
+    }
+
+    // They named their model and didn't say quality can drop, so don't assume it can.
+    const namedModel = item.modelId !== null && !item.inferred.includes("modelId");
+    const quality = pick("quality", item.quality, namedModel ? "frontier" : INTAKE_DEFAULTS.quality);
+
     const line: WorkloadLine = {
       id,
       label: item.label ?? undefined,
-      modelId: pick("modelId", item.modelId, INTAKE_DEFAULTS.modelId),
+      modelId,
       task: item.task,
-      requestsPerMonth: pick("requestsPerMonth", item.requestsPerMonth, INTAKE_DEFAULTS.requestsPerMonth),
-      inputTokens: pick("inputTokens", item.inputTokens, tokens.inputTokens),
-      outputTokens: pick("outputTokens", item.outputTokens, tokens.outputTokens),
-      quality: pick("quality", item.quality, INTAKE_DEFAULTS.quality),
+      requestsPerMonth,
+      inputTokens,
+      outputTokens,
+      quality,
       prefixShare: pick("prefixShare", item.prefixShare, INTAKE_DEFAULTS.prefixShare),
       waitShare: pick("waitShare", item.waitShare, INTAKE_DEFAULTS.waitShare),
-      alreadyCaching: false,
+      alreadyCaching: item.alreadyCaching === true,
       keepProvider: false,
       allowRouting: true,
     };
