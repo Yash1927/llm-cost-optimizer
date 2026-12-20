@@ -45,7 +45,7 @@ function costToday(line: WorkloadLine, requests: number, prices: ReturnType<type
 }
 
 /** Cost of running a line on `chosen`, with routing, caching and waiting applied in order. */
-function planFor(line: WorkloadLine, chosen: ModelEntry, asOf: string): Plan {
+export function planFor(line: WorkloadLine, chosen: ModelEntry, asOf: string): Plan {
   const routedTo = pickRoutingTarget(line, chosen, asOf);
   const slices = splitTraffic(line, chosen, routedTo);
 
@@ -100,7 +100,7 @@ const percent = (part: number, whole: number) => (whole > 0 ? Math.round((part /
 
 const scoreText = (score: number | null) => (score === null ? "not rated" : `${Math.round(score)}/100`);
 
-function tradeOffFor(option: Planned, current: ModelEntry, task: TaskType, minimum: number): string {
+function tradeOffFor(option: Planned, current: ModelEntry, task: TaskType, minimum: number, staying: number): string {
   const { model } = option;
   if (model.id === current.id) {
     return option.meetsBar
@@ -109,6 +109,7 @@ function tradeOffFor(option: Planned, current: ModelEntry, task: TaskType, minim
   }
   const parts: string[] = [];
   if (!option.meetsBar) parts.push(`Just below the bar you chose (needs ${minimum.toFixed(1)}, scores ${option.score?.toFixed(1) ?? "–"}), so we do not pick it.`);
+  else if (option.plan.steps.afterWait > staying + 1e-9) parts.push("Meets your bar, but costs more than staying on your model with the cheaper settings.");
   parts.push(model.provider === current.provider ? "Same provider, no new contract." : `New provider: ${PROVIDER_NAMES[model.provider]}.`);
   const score = option.score;
   const currentScore = scoreOf(current.id, task);
@@ -129,14 +130,23 @@ function reasonFor(line: WorkloadLine, result: Omit<LineResult, "reason" | "opti
   const entries = Object.entries(result.savings) as [Lever, number][];
   const [biggest, amount] = entries.reduce((a, b) => (b[1] > a[1] ? b : a));
 
-  if (amount <= 0) {
-    if (meetsBar(current.id, line.task, result.minimumScore)) {
-      return `No model that meets "${REQUIREMENT_LABELS[line.quality]}" for ${task} saves enough to be worth a switch from ${current.name}.`;
-    }
-    // The user runs a model below their own bar; every model that meets it costs at least as much, so we keep theirs.
-    return `Every model that meets "${REQUIREMENT_LABELS[line.quality]}" for ${task} costs as much as or more than ${current.name}, so we kept it.`;
-  }
+  // The user runs a model below their own bar, and every model that meets it costs at least as much as staying, so we keep theirs.
+  const keptBelowBar =
+    chosen.id === current.id && !meetsBar(current.id, line.task, result.minimumScore)
+      ? `Every model that meets "${REQUIREMENT_LABELS[line.quality]}" for ${task} costs as much as or more than staying on ${current.name} with the cheaper settings, so we kept it.`
+      : null;
 
+  if (amount <= 0) {
+    return keptBelowBar ?? `No model that meets "${REQUIREMENT_LABELS[line.quality]}" for ${task} saves enough to be worth a switch from ${current.name}.`;
+  }
+  const lever = leverReason(line, result, biggest);
+  return keptBelowBar ? `${keptBelowBar} ${lever}` : lever;
+}
+
+function leverReason(line: WorkloadLine, result: Omit<LineResult, "reason" | "options">, biggest: Lever): string {
+  const current = getModel(line.modelId);
+  const chosen = getModel(result.chosenModelId);
+  const task = TASK_LABELS[line.task].toLowerCase();
   switch (biggest) {
     case "model": {
       const cheaper = percent(result.steps.current - result.steps.afterModel, result.steps.current);
@@ -160,7 +170,7 @@ function reasonFor(line: WorkloadLine, result: Omit<LineResult, "reason" | "opti
  * Up to three options that are real alternatives, not three near-copies of the pick:
  * the pick, the best-rated option that still costs less than today, the best option that keeps today's provider
  * (or, when the pick already does, the cheapest option), then any other model that meets the bar, then today's
- * model with the cheaper settings, then a cheaper model just under the bar.
+ * model with the cheaper settings, then a cheaper model just under the bar. Shown cheapest first.
  */
 function optionsFor(pool: Planned[], chosen: Planned, current: Planned, line: WorkloadLine, minimum: number, nearMiss: Planned[]): ModelOption[] {
   const picked: { entry: Planned; role: OptionRole }[] = [{ entry: chosen, role: "best-value" }];
@@ -179,7 +189,9 @@ function optionsFor(pool: Planned[], chosen: Planned, current: Planned, line: Wo
   add(current, "today");
   for (const entry of nearMiss) add(entry, "near-miss");
 
-  return picked.map(({ entry, role }) => ({
+  const staying = current.plan.steps.afterWait;
+  const sorted = [...picked].sort((a, b) => a.entry.plan.steps.afterWait - b.entry.plan.steps.afterWait || Number(b.entry === chosen) - Number(a.entry === chosen));
+  return sorted.map(({ entry, role }) => ({
     modelId: entry.model.id,
     role: entry.model.id === current.model.id && role !== "best-value" ? "today" : role,
     tier: tierOf(entry.model.id, line.task),
@@ -188,7 +200,7 @@ function optionsFor(pool: Planned[], chosen: Planned, current: Planned, line: Wo
     isCurrent: entry.model.id === current.model.id,
     isRecommended: entry.model.id === chosen.model.id,
     monthlyCost: entry.plan.steps.afterWait,
-    tradeOff: tradeOffFor(entry, current.model, line.task, minimum),
+    tradeOff: tradeOffFor(entry, current.model, line.task, minimum, staying),
   }));
 }
 
@@ -211,7 +223,10 @@ export function analyzeLine(line: WorkloadLine, asOf: string): LineResult {
   const currentPlanned = planned[0];
   // Only models that meet the bar can be picked. Today's model is in the pool when it meets the bar too.
   const pool = planned.filter((p) => p.meetsBar);
-  const best = choose(pool, line, currentPlanned);
+  // A pick never costs more than staying on today's model with the cheaper settings. When today's model is below the
+  // bar and every model that meets it costs more than that, we keep today's model and say so.
+  const staying = currentPlanned.plan.steps.afterWait;
+  const best = choose(pool.filter((p) => p.plan.steps.afterWait <= staying + 1e-9), line, currentPlanned);
   const { steps: planStepsOfBest, routedTo } = best.plan;
 
   const steps: CostSteps = { current: today, ...planStepsOfBest };

@@ -4,7 +4,7 @@
 
 Built for Meterline (a fictional company for this assignment) as a lead-generation tool: teams with big, inefficient workloads can share their report or book a call.
 
-- **Live:** _add the Vercel URL after deploying_
+- **Live:** https://llm-cost-optimizer-three.vercel.app
 - **Demo video:** _add the link after recording_
 
 ## Screenshots

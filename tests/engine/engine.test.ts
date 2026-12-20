@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getModel } from "../../lib/catalog/models";
-import { TASK_TYPES } from "../../lib/catalog/tasks";
+import { MODELS, getModel } from "../../lib/catalog/models";
+import { QUALITY_REQUIREMENTS, TASK_TYPES } from "../../lib/catalog/tasks";
 import { EVIDENCE } from "../../lib/catalog/benchmarks";
 import { MIN_COVERAGE, TASK_WEIGHTS, bestScore, scoreOf, taskScore, tierOf } from "../../lib/catalog/tiers";
-import { analyzeLine, analyzeWorkload, choose, type Planned } from "../../lib/engine/analyze";
+import { analyzeLine, analyzeWorkload, choose, planFor, type Planned } from "../../lib/engine/analyze";
 import { GOOD_ENOUGH_MAX_DROP, NEAR_MISS_POINTS, QUALITY_STEP_UP_SHARE, ROUTING_EASY_SHARE, SWITCH_COST_SHARE } from "../../lib/engine/constants";
 import { minimumScore } from "../../lib/engine/levers/model";
 import { cacheWrites, costWithCaching } from "../../lib/engine/levers/caching";
@@ -94,12 +94,15 @@ describe("model comparison", () => {
     makeLine({ modelId: "anthropic/claude-fable-5.2", task: "summarisation", requestsPerMonth: 900, inputTokens: 40_000, outputTokens: 10_000 }),
   ];
 
-  it("shows the pick first, at the cost the result uses, and never the same model twice", () => {
+  it("includes the pick at the cost the result uses, lists options cheapest first, and never the same model twice", () => {
     for (const line of lines) {
       const result = analyzeLine(line, TODAY);
-      expect(result.options[0].isRecommended).toBe(true);
-      expect(result.options[0].modelId).toBe(result.chosenModelId);
-      expect(result.options[0].monthlyCost).toBeCloseTo(result.steps.afterWait, 9);
+      const pick = result.options.filter((o) => o.isRecommended);
+      expect(pick).toHaveLength(1);
+      expect(pick[0].modelId).toBe(result.chosenModelId);
+      expect(pick[0].monthlyCost).toBeCloseTo(result.steps.afterWait, 9);
+      const costs = result.options.map((o) => o.monthlyCost);
+      expect(costs).toEqual([...costs].sort((a, b) => a - b));
       expect(new Set(result.options.map((o) => o.modelId)).size).toBe(result.options.length);
       expect(result.options.length).toBeLessThanOrEqual(3);
     }
@@ -109,7 +112,7 @@ describe("model comparison", () => {
     // The pick is best value, so an option can be cheaper, but then it must score lower (or miss the bar).
     for (const line of lines) {
       const result = analyzeLine(line, TODAY);
-      const pick = result.options[0];
+      const pick = result.options.find((o) => o.isRecommended)!;
       for (const option of result.options.slice(1)) {
         if (option.monthlyCost < pick.monthlyCost - 1e-9 && option.meetsBar && getModel(option.modelId).provider === getModel(pick.modelId).provider) {
           expect(option.score!).toBeLessThan(pick.score!);
@@ -129,6 +132,42 @@ describe("model comparison", () => {
     expect(nearMiss?.isRecommended).toBe(false);
     expect(nearMiss!.score!).toBeGreaterThanOrEqual(result.minimumScore - NEAR_MISS_POINTS);
     expect(nearMiss?.tradeOff).toContain("Just below the bar");
+  });
+});
+
+describe("never costs more than staying", () => {
+  it("never recommends a plan that costs more than staying on the current model with the cheaper settings", () => {
+    const shapes: Partial<WorkloadLine>[] = [
+      { requestsPerMonth: 60_000, inputTokens: 3_000, outputTokens: 400, prefixShare: 0.7, allowRouting: true },
+      { requestsPerMonth: 3_000, inputTokens: 20_000, outputTokens: 2_000, prefixShare: 0.5, alreadyCaching: true, allowRouting: true },
+      { requestsPerMonth: 900, inputTokens: 40_000, outputTokens: 10_000, prefixShare: 0.8, waitShare: 0.5 },
+      { requestsPerMonth: 200_000, inputTokens: 600, outputTokens: 20, waitShare: 1 },
+    ];
+    for (const shape of shapes) {
+      for (const { id: modelId } of MODELS) {
+        for (const task of TASK_TYPES) {
+          for (const quality of QUALITY_REQUIREMENTS) {
+            const line = makeLine({ ...shape, modelId, task, quality });
+            const result = analyzeLine(line, "2026-12-19");
+            const staying = planFor(line, getModel(modelId), "2026-12-19").steps.afterWait;
+            expect(result.steps.afterWait).toBeLessThanOrEqual(staying + 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps a model below the user's bar when everything that meets the bar costs more than staying", () => {
+    // GPT-6.2 Sol scores 60.6 for chat, under the "good enough" bar of 76. Gemini 4 Hydrogen (81) meets it, but its
+    // 2,100-token repeated prefix is under Gemini's 4,096-token cache minimum, so it costs $349 a month against $307
+    // for Sol with caching on. We keep Sol, say why, and show Hydrogen as the dearer way to meet the bar.
+    const line = makeLine({ modelId: "openai/gpt-6.2-sol", task: "chat", requestsPerMonth: 60_000, inputTokens: 3_000, outputTokens: 400, prefixShare: 0.7, allowRouting: true });
+    const result = analyzeLine(line, "2026-12-19");
+    expect(result.chosenModelId).toBe("openai/gpt-6.2-sol");
+    expect(result.reason).toContain("costs as much as or more than staying on GPT-6.2 Sol");
+    const hydrogen = result.options.find((o) => o.modelId === "google/gemini-4-hydrogen");
+    expect(hydrogen?.monthlyCost).toBeGreaterThan(result.steps.afterWait);
+    expect(hydrogen?.tradeOff).toContain("costs more than staying");
   });
 });
 

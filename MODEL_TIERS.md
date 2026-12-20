@@ -32,9 +32,10 @@ This file is generated from `lib/catalog/benchmarks.ts`, `lib/catalog/tiers.ts` 
 Among the models that qualify and cost less than today's:
 
 - **Switching provider has a cost.** A model from another provider is treated as costing 10% of today's bill more, so it has to save clearly more than staying. The cost we show is never changed by this.
-- **Best value, not just cheapest.** Unless you chose "Cheapest that works", we take the highest-scoring model that costs at most 15% more than the cheapest one, and never more than keeping your model with the cheaper settings.
+- **Best value, not just cheapest.** Unless you chose "Cheapest that works", we take the highest-scoring model that costs at most 15% more than the cheapest one.
+- **Never dearer than staying.** No pick costs more than keeping your current model with the cheaper settings. If your model is below your bar and every model that meets it costs more than that, we keep yours, say so, and show the dearer option that meets the bar.
 - **Routing respects the bar.** Easy requests go one step down at most, to a model from the same provider: "Must stay frontier" routes only to models that would pass "Good enough is fine", and other lines only to models rated at least Basic.
-- **The top 3 are real alternatives:** the pick, the highest-rated option that still costs less than today, the best option that keeps your provider (or the cheapest option), then other models that meet the bar, then your current model. When fewer qualify, a cheaper model within 5 points of the bar is shown and marked as below it.
+- **The top 3 are real alternatives:** the pick, the highest-rated option that still costs less than today, the best option that keeps your provider (or the cheapest option), then other models that meet the bar, then your current model. When fewer qualify, a cheaper model within 5 points of the bar is shown and marked as below it. The table lists them cheapest first.
 
 ## Scores by model
 

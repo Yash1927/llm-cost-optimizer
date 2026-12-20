@@ -1,6 +1,6 @@
 # Tests
 
-62 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
+64 automated tests in 5 files, run with [Vitest](https://vitest.dev). CI runs them on every push to `main` (`.github/workflows/ci.yml`), together with lint and type-check.
 
 ## How to run
 
@@ -16,11 +16,11 @@ No API keys or database are needed: the LLM is replaced by a fake `fetch`, the d
 
 What the brief asks for, and where it is:
 
-- **At least 5 tests on the cost engine:** 32, in `tests/engine/engine.test.ts`.
+- **At least 5 tests on the cost engine:** 34, in `tests/engine/engine.test.ts`.
 - **One that proves levers are not double-counted:** *"lever savings add up exactly to the total saving, and none is negative"*.
-- **At least 2 on validating LLM output:** 6, under "LLM output validation" in `tests/intake/intake.test.ts`.
+- **At least 2 on validating LLM output:** 9, under "LLM output validation" in `tests/intake/intake.test.ts`.
 
-## `tests/engine/engine.test.ts`: the cost engine (32)
+## `tests/engine/engine.test.ts`: the cost engine (34)
 
 | Test | What it proves |
 | --- | --- |
@@ -31,7 +31,9 @@ What the brief asks for, and where it is:
 | model lever › pays a little more for a clearly better model, except when the user asked for the cheapest | Within 15% of the cheapest price the higher-scoring model wins; "cheapest that works" always takes the cheapest. |
 | model lever › stays with the current provider when asked to | "Stay with my current provider" keeps the pick inside Anthropic. |
 | model lever › never recommends a more expensive model | The model step never adds cost. |
-| model comparison › shows the pick first, at the cost the result uses, and never the same model twice | The top-3 table and the recommendation come from one list and agree. |
+| model comparison › includes the pick at the cost the result uses, lists options cheapest first, and never the same model twice | The top-3 table and the recommendation come from one list and agree, and the table reads cheapest first. |
+| never costs more than staying › never recommends a plan that costs more than staying on the current model with the cheaper settings | Over 4 workload shapes, all 19 models, 6 tasks and 3 quality bars (1,368 lines), the pick never costs more than keeping today's model with caching, routing and batch applied. |
+| never costs more than staying › keeps a model below the user's bar when everything that meets the bar costs more than staying | GPT-6.2 Sol on chat stays at $307 instead of Gemini 4 Hydrogen at $349 (Hydrogen can't cache a 2,100-token prefix), and the reason and the comparison say so. |
 | model comparison › offers real alternatives: a cheaper option only ever comes with a lower score | The pick is best value: an option can be cheaper only if it scores lower. |
 | model comparison › can show a cheaper model just under the bar, but never picks it | GPT-6.1 Terra (82.9) is shown next to GPT-6.2 Sol on code, marked "Just below the bar", and not picked. |
 | quality scores › are weighted averages of each task's own sources, and only exist with enough evidence | Every score equals the weighted average of its sources, with at least 60% of the weight covered. |
@@ -57,13 +59,16 @@ What the brief asks for, and where it is:
 | caching › counts a cache write only when the cache has gone cold | Writes follow e^(−rate × cache lifetime): about 237 a month for TalkMate's Maya instead of 720, nearly every request at very low volume, and at least one. |
 | caching › puts an existing cache discount in today's bill and counts no caching saving | With "We already cache this prompt" on, today's bill includes caching, the caching saving is 0, and the savings still add up with none negative. |
 
-## `tests/intake/intake.test.ts`: the plain-English intake and its guards (11)
+## `tests/intake/intake.test.ts`: the plain-English intake and its guards (14)
 
 | Test | What it proves |
 | --- | --- |
 | **LLM output validation** › turns a valid answer into form lines, filling gaps with marked defaults | A valid answer becomes form cards; fields the LLM left blank get defaults and are marked as AI estimates. |
 | **LLM output validation** › rejects an answer that is not JSON and falls back to the form | Chatty, non-JSON output is refused with the `invalid_output` message. |
-| **LLM output validation** › rejects models we do not price, unknown tasks and impossible numbers | Unknown model ids, unknown task types, shares above 100%, negative counts and empty answers all fail the schema. |
+| **LLM output validation** › rejects unknown tasks and empty answers | A task type outside the six, or an answer with no lines, fails the schema. |
+| **LLM output validation** › turns a model we do not price or an impossible number into a marked default, not a failed answer | An unknown model id, a share above 100% or a negative count becomes a default marked as an AI estimate, and the rest of the answer is kept. |
+| **LLM output validation** › turns a monthly token total into a request count and marks it as an estimate | "1.5M tokens a month" with 40k in and 10k out per request becomes 30 requests, marked as estimated. |
+| **LLM output validation** › keeps a request count the visitor gave even when a token total is also given | A stated request count always wins over a token total. |
 | **LLM output validation** › accepts numbers written as strings and rounds counts | `"40000"` is read as 40,000 and 2,999.6 tokens becomes 3,000. |
 | **LLM output validation** › drops unknown names from the estimated-fields list instead of rejecting a good answer | A real failure from live testing: an unknown name in `inferred` no longer throws away an otherwise valid answer. |
 | **LLM output validation** › reports a timeout instead of hanging | A model that never answers is cut off at 8 seconds with the `timeout` message. |
