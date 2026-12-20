@@ -9,6 +9,11 @@ On 20 Dec 2026 I asked three people who pay for LLM APIs to try TokenTrim with t
 
 I run TalkMate myself, so this is my own bill, not an outside customer. I'm including it because it's the one case where I could check TokenTrim's estimate against a real bill.
 
+**In my words:**
+> "I ran TalkMate's real usage through it, and the estimate came out within about 20% of what I actually pay."
+> "Input costs were close. Output tokens and caching were where it drifted."
+> "For a rough check before changing models, that's good enough for me."
+
 **What I found:** I ran TalkMate's usage through TokenTrim, and the estimated cost was off by only about 20%. The rest of the numbers were accurate.
 
 **Most surprising thing:** The estimate was close overall, but the gap came from output tokens and caching, which are hard to guess from a description.
@@ -20,6 +25,9 @@ I run TalkMate myself, so this is my own bill, not an outside customer. I'm incl
 - **Company stage:** early-stage
 - **Approximate monthly LLM spend:** in the hundreds to low thousands of dollars a month (their estimate)
 
+**In their words:**
+> "Honestly the estimate is useful, but I'd pay for it if it just watched our usage and turned on caching by itself."
+
 **What they said:** The rough estimates are already useful and mostly accurate. It would be great if TokenTrim could connect to their usage and monitor it automatically, then take actions to save cost on its own, like adding caching, and keep improving over time.
 
 **Most surprising thing they said:** They wanted the tool to act, not just estimate: watch real usage and cut cost by itself.
@@ -30,6 +38,9 @@ I run TalkMate myself, so this is my own bill, not an outside customer. I'm incl
 
 - **Company stage:** stealth, mid-sized startup
 - **Approximate monthly LLM spend:** in the low thousands of dollars a month (their estimate)
+
+**In their words:**
+> "Honestly it was pretty accurate for what we run. Output tokens and caching were a bit off, but nothing that would change our decision."
 
 **What they said:** The estimate was accurate for their workload, with just a little up and down.
 
