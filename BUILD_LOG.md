@@ -30,3 +30,10 @@
 **Shipped today:** Fixed the AI helper. It can now read a token total like "50k tokens a day", and one wrong field no longer throws away the whole answer; only that field falls back to a default. A request count the user gives now always wins over a token total. Then fixed a bigger problem: the tool kept recommending the same model. Every coding workload on "good enough" got GPT-6.1 Terra, whatever model the team used. Now each model gets its own score for each task, from task-specific benchmarks and real user votes on LMArena, and "good enough" means close to the model you use today. Updated MODEL_TIERS.md, ARCHITECTURE.md, README and TESTS.md to match.
 **Learned:** A rule can look fair and still give the same answer every time. Picking a tier from one overall score and then the cheapest model in it meant one model won almost every task.
 **Stuck on:** A few models don't have results on every benchmark, so their scores rest on fewer sources and are marked in MODEL_TIERS.md.
+
+
+## Day 5 — 2026-12-20
+**Hours worked:** 4
+**Shipped today:** Got feedback from users on TokenTrim. They found the estimates mostly accurate as a rough guide. Input costs were close, but output tokens and cache savings went up and down a little from their real bills. I also ran TalkMate through it, and the estimate came within about 20% of TalkMate's real cost.
+**Learned:** Users liked the rough estimate, but the most common ask was for the tool to go further: watch their usage on its own and act to cut cost, like turning on caching, and keep improving its picks over time.
+**Stuck on:** Output tokens and cache hits are the hardest part to guess from a short description, so that's where the estimates drift most.
