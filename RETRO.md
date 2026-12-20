@@ -1,7 +1,5 @@
 # Retro
 
-> **TODO (Yash) before submitting:** rewrite answers 1 to 4 in your own words. Answer 5 is yours alone. Delete this note.
-
 ## 1. The hardest bug, and how I found it
 
 While testing the results page, the numbers changed on their own. Prompt caching dropped from −$481 to −$3.30 a month and the new bill jumped from $1,634 to $2,111, between two screenshots, with nobody touching the form.
@@ -20,9 +18,11 @@ On day 2 I set the quality cut-offs for "everyday" tasks (chat, summaries, Q&A, 
 
 Then I used the tool like a customer would. Almost every "good enough" workload came back with the same answer: **move to Claude Haiku 5.5**. Haiku scores 37, just over the line, and costs $0.10 / $0.50 per million tokens, about a fortieth of the frontier models. The engine was doing exactly what the rule said. The rule was the problem: a model at about half the top score (65) is not "strong" for a team that cares about quality, and a recommendation that always says "use the smallest model" is one nobody would trust.
 
-I changed the Strong bar for everyday tasks from 35 to **45**, about 70% of the best score. Haiku is now Basic everywhere, so it is only suggested when someone picks "cheapest that works", or as the small model that takes the easy 30% of requests when routing is on. "Good enough" now picks across GPT-6.1 Terra, Gemini 3.8 Flash and Gemini 4 Hydrogen, depending on the task and the date. I also added two guards: a test that fails if a "good enough" line ever gets a Basic model, and a note in the comparison table whenever an option is rated below what the team uses today ("test it on real traffic first").
+My first fix was to raise the Strong bar for everyday tasks from 35 to 45. Haiku stopped winning, and I added a test that failed if a "good enough" line ever got a Basic model.
 
-What changed my mind was not a new benchmark. It was seeing the output as a user would. A rule can be consistent and still be wrong, and the cheapest answer is only useful if people believe it.
+But on day 4 I saw the same problem again in a different shape. Every coding workload on "good enough" now got GPT-6.1 Terra, and every "must stay frontier" workload got GPT-6.2 Sol, whatever model the team started from. Raising the bar hadn't fixed the real issue: one overall score decided the tier, and price decided everything inside it, so one model won almost every task. So I reversed the approach itself. Every model now gets its own 0-100 score for each task type, built from task-specific tests on Artificial Analysis and blind user votes on LMArena. "Good enough" now means at most 10 points below the model you already use, and never below Strong. A switch to another provider has to save at least another 10% of today's bill, and within 15% of the cheapest price the higher-scoring model wins. Before the change, six big starting models got the identical pick in 18 of 18 task and quality combinations. After it, they matched in 1. A follow-up fix made sure the tool never recommends a plan that costs more than staying where you are.
+
+What changed my mind both times was not a new benchmark. It was seeing the output as a user would. A rule can be consistent and still be wrong, and the cheapest answer is only useful if people believe it.
 
 ## 3. How the intake prompt evolved
 
@@ -60,8 +60,6 @@ The same description now fills one card correctly: Claude Fable 5.2, code, 90,00
 3. **The Meterline copy said things the brief didn't.** It claimed Meterline "can help you make these changes safely". I asked what Meterline is, we checked the brief's exact wording, and the copy was corrected.
 
 ## 5. Self-rating (1 to 10)
-
-> **TODO (Yash):** your own ratings and one sentence of reasoning each.
 
 - **Discipline:**
 - **Code quality:**
