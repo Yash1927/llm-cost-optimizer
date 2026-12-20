@@ -61,8 +61,8 @@ The same description now fills one card correctly: Claude Fable 5.2, code, 90,00
 
 ## 5. Self-rating (1 to 10)
 
-- **Discipline:**
-- **Code quality:**
-- **Design sense:**
-- **Problem-solving:**
-- **Product thinking:**
+- **Discipline: 10.** I shipped every required feature and file, logged each day in BUILD_LOG.md, and ran CI on every push.
+- **Code quality: 9.** The engine is plain typed code with 64 tests and Zod validation at every boundary, but a pick bug reached the main path before a test caught it.
+- **Design sense: 9.** I rebuilt the form around four plain questions after watching a first-time user get lost, though the results page is still dense on a phone.
+- **Problem-solving: 8.** I traced each bug to its real cause, like the cross-tab state and the intake's estimated-fields list, but some took longer than they should have.
+- **Product thinking: 9.5.** I changed the model picks twice when the output looked wrong to a user, and the feedback I gathered points to monitoring as the next step.
