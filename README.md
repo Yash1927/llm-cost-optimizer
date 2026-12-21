@@ -5,7 +5,7 @@
 Built for Meterline (a fictional company for this assignment) as a lead-generation tool: teams with big, inefficient workloads can share their report or book a call.
 
 - **Live:** https://llm-cost-optimizer-three.vercel.app
-- **Demo video:** _add the link after recording_
+- **Demo video:** https://youtu.be/7a-bIm_gLP0
 - **Lighthouse (mobile, live site, 20 Dec 2026):** Performance 100, Accessibility 100, Best Practices 100, SEO 100
 
 > **Note on report emails:** the live site sends email through Resend's free plan without a verified domain, so the "here is your report" email only reaches the account owner's inbox for now. Saving the report and the share link work for everyone.
